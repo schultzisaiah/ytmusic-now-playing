@@ -24,7 +24,7 @@ It's a single [Tampermonkey](https://www.tampermonkey.net/) userscript with no b
 
 **✨ Song changes are an event**
 - The title's letters tumble away and spring back in one by one as the new title, and the artist and album follow.
-- The new cover's colors sweep across the background in a circle that grows outward from the album art, with soft rings rippling out.
+- The new cover's colors sweep across the background in a circle that grows outward from the album art.
 - The cover's outline briefly blooms into a flower and twirls back, and the clock and timers roll digit by digit, Apple-style.
 
 **🫧 Material 3 Expressive design**

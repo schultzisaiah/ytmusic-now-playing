@@ -7,7 +7,7 @@
 // @downloadURL  https://raw.githubusercontent.com/schultzisaiah/ytmusic-now-playing/main/ytmusic-now-playing.user.js
 // @updateURL    https://raw.githubusercontent.com/schultzisaiah/ytmusic-now-playing/main/ytmusic-now-playing.user.js
 // @license      MIT
-// @version      3.6.1
+// @version      3.6.2
 // @description  A full-screen, album-art-driven "now playing" screen for YouTube Music in a Material 3 Expressive style: dynamic color from the cover, shape-morphing controls, wavy progress, spectrum analyzer and up-next queue. Press \ or click the monitor icon in the player bar.
 // @match        https://music.youtube.com/*
 // @grant        GM_xmlhttpRequest
@@ -387,14 +387,6 @@ ${PROPS}
 /* background: new cover sweeps outward from the album art */
 #ytmnp .np-bg img.np-reveal{opacity:1;transition:none;animation:ytmnp-reveal 1.8s cubic-bezier(.25,.8,.25,1) both}
 @keyframes ytmnp-reveal{from{clip-path:circle(0% at var(--ox,30%) var(--oy,50%))}to{clip-path:circle(150% at var(--ox,30%) var(--oy,50%))}}
-#ytmnp .np-ripple{position:absolute;left:0;top:0;width:100px;height:100px;margin:-50px 0 0 -50px;border-radius:50%;pointer-events:none;opacity:0;
-  border:1.5px solid var(--p);box-shadow:0 0 14px color-mix(in srgb,var(--p) 60%,transparent)}
-#ytmnp .np-ripple.go{animation:ytmnp-ripple 1.7s cubic-bezier(.2,.7,.2,1)}
-#ytmnp .np-ripple.go.b{animation-delay:.18s}
-@keyframes ytmnp-ripple{0%{opacity:.28;transform:scale(1)}100%{opacity:0;transform:scale(var(--rs,12))}}
-#ytmnp .np-ripple.b{opacity:0}
-#ytmnp .np-ripple.go.b{animation-name:ytmnp-ripple-b}
-@keyframes ytmnp-ripple-b{0%{opacity:.16;transform:scale(1)}100%{opacity:0;transform:scale(var(--rs,12))}}
 
 /* numbers: each changed digit rolls in (Apple-style) */
 #ytmnp .np-roll{display:inline-flex;font-variant-numeric:tabular-nums}
@@ -501,7 +493,6 @@ ${PROPS}
     E.clockRoll = rollEl();
     E.clock = h('div', { class: 'np-clock' }, E.clockRoll);
     E.autoBtn = btn('timer', 'Auto-open', toggleAutoOpen);
-    E.ripA = h('div', { class: 'np-ripple' }); E.ripB = h('div', { class: 'np-ripple b' });
     E.bgWrap = h('div', { class: 'np-bg' }, E.bgA, E.bgB);
     E.modeBtn = btn('viz', 'Visualizer (V)', cycleMode);
     E.shapeBtn = btn('shape', 'Art shape (S)', cycleShape);
@@ -520,7 +511,6 @@ ${PROPS}
       shapeSvg('np-deco a', 9, 0.07),
       shapeSvg('np-deco b', 4, 0.16),
       h('div', { class: 'np-shade' }),
-      E.ripA, E.ripB,
       E.canvas,
       h('div', { class: 'np-stage' }, h('div', { class: 'np-center' }, E.artWrap, E.meta)),
       h('aside', { class: 'np-queue' }, E.qscroll),
@@ -892,12 +882,11 @@ ${PROPS}
     on.classList.remove('on');
   }
 
-  // The new cover spreads across the background in a widening circle centred on the album art,
-  // with two soft rings rippling out in the (new) primary color.
+  // The new cover spreads across the background in a widening circle centred on the album art.
   function sweepBg(url) {
     const incoming = E.bgA.classList.contains('on') ? E.bgB : E.bgA;
     const outgoing = incoming === E.bgA ? E.bgB : E.bgA;
-    const br = E.bgWrap.getBoundingClientRect(), ar = E.artWrap.getBoundingClientRect(), rr = E.root.getBoundingClientRect();
+    const br = E.bgWrap.getBoundingClientRect(), ar = E.artWrap.getBoundingClientRect();
     const cx = ar.left + ar.width / 2, cy = ar.top + ar.height / 2;
     incoming.style.setProperty('--ox', (((cx - br.left) / br.width) * 100).toFixed(1) + '%');
     incoming.style.setProperty('--oy', (((cy - br.top) / br.height) * 100).toFixed(1) + '%');
@@ -907,11 +896,6 @@ ${PROPS}
     incoming.classList.add('on', 'np-reveal');
     clearTimeout(S.sweepT);
     S.sweepT = setTimeout(() => { outgoing.classList.remove('on'); incoming.classList.remove('np-reveal'); }, 1900);
-    for (const r of [E.ripA, E.ripB]) {
-      r.style.left = cx - rr.left + 'px'; r.style.top = cy - rr.top + 'px';
-      r.style.setProperty('--rs', String(Math.max(rr.width, rr.height) / 60));
-      r.classList.remove('go'); void r.offsetWidth; r.classList.add('go');
-    }
   }
 
   function loadArt(url, fallback) {
@@ -1678,10 +1662,11 @@ ${PROPS}
     const mix = easeOutBack(mt);
     const bt = (now - S.burstT0) / 1400;
     const burst = bt >= 0 && bt < 1 ? Math.pow(Math.sin(Math.PI * bt), 2) : 0;
-    // Track change: the cut-out makes a half turn over 1.5 s, easing in slowly and coasting to a stop.
+    // Track change: the cut-out makes a half turn over 1.7 s with a strong (quintic) ease in and out:
+    // a very gentle start, a quick middle and a long soft landing.
     // Every shape (12 scallops, 8 petals, rounded square) maps onto itself after 180°, so it lands seamlessly.
-    const sp = (now - S.burstT0) / 1500;
-    const spin = sp >= 0 && sp < 1 ? Math.PI * (sp < 0.5 ? 4 * sp * sp * sp : 1 - Math.pow(-2 * sp + 2, 3) / 2) : 0;
+    const sp = (now - S.burstT0) / 1700;
+    const spin = sp >= 0 && sp < 1 ? Math.PI * (sp < 0.5 ? 16 * Math.pow(sp, 5) : 1 - Math.pow(-2 * sp + 2, 5) / 2) : 0;
     const animating = mt < 1 || burst > 0 || spin > 0 || prefs.shape === 'cookie';
     if (!animating && S.shapeStatic === prefs.shape) return;
     S.shapeStatic = animating ? '' : prefs.shape;
