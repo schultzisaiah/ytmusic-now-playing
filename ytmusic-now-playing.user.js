@@ -7,7 +7,7 @@
 // @downloadURL  https://raw.githubusercontent.com/schultzisaiah/ytmusic-now-playing/main/ytmusic-now-playing.user.js
 // @updateURL    https://raw.githubusercontent.com/schultzisaiah/ytmusic-now-playing/main/ytmusic-now-playing.user.js
 // @license      MIT
-// @version      3.4.0
+// @version      3.5.0
 // @description  A full-screen, album-art-driven "now playing" screen for YouTube Music in a Material 3 Expressive style: dynamic color from the cover, shape-morphing controls, wavy progress, spectrum analyzer and up-next queue. Press \ or click the monitor icon in the player bar.
 // @match        https://music.youtube.com/*
 // @grant        GM_xmlhttpRequest
@@ -38,7 +38,7 @@
   const PREF_KEY = 'ytmnp:prefs';
   const MODES = [['bars', 'Bars'], ['wave', 'Wave'], ['off', 'Off']];
   const SHAPES = [['cookie', 'Cookie'], ['rounded', 'Rounded'], ['circle', 'Circle']];
-  const prefs = { mode: 'bars', shape: 'cookie', queue: true, idleMs: 3000, autoOpen: true, autoMin: 3 };
+  const prefs = { mode: 'bars', shape: 'cookie', queue: true, idleMs: 3000, autoOpen: true, autoMin: 3, awaySec: 10 };
   try { Object.assign(prefs, JSON.parse(localStorage.getItem(PREF_KEY) || '{}')); } catch (e) { /* ignore */ }
   const savePrefs = () => { try { localStorage.setItem(PREF_KEY, JSON.stringify(prefs)); } catch (e) { /* ignore */ } };
 
@@ -260,9 +260,7 @@ ${PROPS}
   transition:border-radius .5s var(--spring),background-color 1s ease,opacity 1.2s ease,padding .9s var(--spring-soft)}
 #ytmnp .np-qitem.np-gfirst{border-top-left-radius:26px;border-top-right-radius:26px}
 #ytmnp .np-qitem.np-glast{border-bottom-left-radius:26px;border-bottom-right-radius:26px}
-#ytmnp .np-qitem.np-next{background:var(--sc);color:var(--on-sc)}
 #ytmnp .np-qitem:hover{border-radius:26px;background:var(--s3)}
-#ytmnp .np-qitem.np-next:hover{background:color-mix(in srgb,var(--sc),var(--on-sc) 10%)}
 #ytmnp .np-qitem img,#ytmnp .np-qph{width:52px;height:52px;border-radius:14px;object-fit:cover;background:var(--s3);display:block;
   transition:border-radius .5s var(--spring)}
 #ytmnp .np-qitem.np-next img{clip-path:${COOKIE_SMALL};border-radius:0}
@@ -270,7 +268,6 @@ ${PROPS}
 #ytmnp .np-qtext{min-width:0}
 #ytmnp .np-qt{font-size:16px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #ytmnp .np-qb{font-size:13.5px;color:var(--on-sv);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
-#ytmnp .np-qitem.np-next .np-qb{color:inherit;opacity:.8}
 #ytmnp .np-qd{font-size:13px;font-weight:500;color:var(--on-sv);font-variant-numeric:tabular-nums;transition:opacity .2s ease}
 /* row end: duration, swapped for quick actions on hover */
 #ytmnp .np-qend{display:grid;justify-items:end;align-items:center}
@@ -334,7 +331,6 @@ ${PROPS}
   background:var(--s3);color:var(--on-s);transition:border-radius .45s var(--spring),background-color .2s ease}
 #ytmnp .np-tbtn.primary{background:var(--pc);color:var(--on-pc)}
 #ytmnp .np-tbtn:active{border-radius:12px}
-#ytmnp .np-qitem.np-next .np-qd{color:inherit;opacity:.8}
 /* ---- ambient ("screen saver") state of Up next, shown while idle; any mouse movement restores the full list */
 #ytmnp .np-qhead,#ytmnp .np-ap,#ytmnp .np-qd,#ytmnp .np-qdiv small,#ytmnp .np-qdiv span,#ytmnp .np-qempty,#ytmnp .np-qitem img,#ytmnp .np-qph{
   transition:opacity 1.2s ease,transform .9s var(--spring-soft),background-color 1s ease,border-radius .5s var(--spring),width .9s var(--spring-soft),height .9s var(--spring-soft)}
@@ -343,7 +339,7 @@ ${PROPS}
 #ytmnp.np-idle .np-ap{opacity:0;transform:translateX(12px) scale(.9);pointer-events:none}
 #ytmnp.np-idle .np-qitem:not(.np-past){background:transparent;padding-top:6px;padding-bottom:6px;
   opacity:clamp(0,calc(.86 - var(--i,0) * .15),1)}
-#ytmnp.np-idle .np-qitem.np-next{background:color-mix(in srgb,var(--sc) 45%,transparent);opacity:1}
+#ytmnp.np-idle .np-qitem.np-next{opacity:1}
 #ytmnp.np-idle .np-qitem.np-auto:not(.np-next) .np-qtext,#ytmnp.np-idle .np-qitem.np-auto:not(.np-next) img{opacity:1}
 #ytmnp.np-idle .np-qitem:not(.np-next):not(.np-past) img,#ytmnp.np-idle .np-qitem:not(.np-next):not(.np-past) .np-qph{width:40px;height:40px;border-radius:20px}
 #ytmnp.np-idle .np-qitem .np-qd{opacity:0}
@@ -554,7 +550,7 @@ ${PROPS}
     E.root.dataset.shape = prefs.shape;
     E.autoBtn.classList.toggle('np-active', !!prefs.autoOpen);
     setTip(E.autoBtn, { label: 'Auto-open', key: 'T',
-      state: prefs.autoOpen ? `On: opens after ${prefs.autoMin} min without activity while music plays` : 'Off: opens only when you press \\ or the monitor icon' });
+      state: prefs.autoOpen ? `On: opens ${prefs.awaySec} s after you switch to another window, or after ${prefs.autoMin} min idle on this page (while music plays)` : 'Off: opens only when you press \\ or the monitor icon' });
     E.queueBtn.classList.toggle('np-active', !!prefs.queue);
     E.modeBtn.classList.toggle('np-active', prefs.mode !== 'off');
     setTip(E.modeBtn, { label: 'Visualizer style', key: 'V',
@@ -593,6 +589,8 @@ ${PROPS}
     build();
     if (S.open) return;
     S.open = true;
+    S.autoOpenedAt = opts && opts.auto ? Date.now() : 0;
+    S.autoReason = opts && opts.auto;
     S.wantAudio = true;
     E.root.classList.add('np-open');
     document.documentElement.style.overflow = 'hidden';
@@ -802,7 +800,7 @@ ${PROPS}
   }
   function toggleAutoOpen() {
     prefs.autoOpen = !prefs.autoOpen; savePrefs();
-    if (S.built) { applyPrefs(); toast(prefs.autoOpen ? `Auto-open on: opens after ${prefs.autoMin} min without activity while music plays` : 'Auto-open off: open with \\ or the monitor icon'); }
+    if (S.built) { applyPrefs(); toast(prefs.autoOpen ? `Auto-open on: ${prefs.awaySec} s after you switch away, or ${prefs.autoMin} min idle here` : 'Auto-open off: open with \\ or the monitor icon'); }
   }
   function cycleShape() {
     S.shapeFrom = prefs.shape; S.shapeT0 = performance.now();
@@ -1557,16 +1555,30 @@ ${PROPS}
     if (S.open && S.wantAudio && video() && video() !== S.hookedVideo) hookAudio();
   }, true));
 
-  /* ------------------------------------------------------------ auto-open after inactivity */
+  /* ------------------------------------------------------------ auto-open (screen saver)
+     Two triggers, both only while music is playing and the page is actually visible (not a background tab):
+     - away: the browser window lost focus (you're working in another window/app) for `awaySec` seconds;
+     - idle: the page has focus but nothing was touched for `autoMin` minutes.
+     If you come back to the window within 15 s of an "away" auto-open, it was probably just a glance, so the
+     screen closes itself again. Note: focusing the browser's side panel or devtools also counts as "away". */
   let lastActivity = Date.now();
+  let awaySince = document.hasFocus() ? 0 : Date.now();
   ['mousemove', 'pointerdown', 'keydown', 'wheel', 'touchstart', 'scroll'].forEach((ev) =>
     document.addEventListener(ev, () => { lastActivity = Date.now(); }, { capture: true, passive: true }));
+  window.addEventListener('blur', () => { awaySince = Date.now(); });
+  window.addEventListener('focus', () => {
+    awaySince = 0;
+    lastActivity = Date.now();
+    if (S.open && S.autoReason === 'away' && Date.now() - S.autoOpenedAt < 15000) close();
+  });
   setInterval(() => {
     if (S.open || !prefs.autoOpen || document.visibilityState !== 'visible') return;
     const v = video();
     if (!v || v.paused) return;
-    if (Date.now() - lastActivity >= prefs.autoMin * 60000) open({ auto: true });
-  }, 5000);
+    const now = Date.now();
+    if (!document.hasFocus() && awaySince && now - awaySince >= prefs.awaySec * 1000) open({ auto: 'away' });
+    else if (now - lastActivity >= prefs.autoMin * 60000) open({ auto: 'idle' });
+  }, 1000);
   if (typeof GM_registerMenuCommand === 'function') {
     try {
       GM_registerMenuCommand('Open Now Playing screen', () => open());
@@ -1574,9 +1586,13 @@ ${PROPS}
         runChecks(); runChecks();
         alert(HEALTH.map((c) => (H[c.id].ok ? '✓ ' : '⚠ ') + c.name + (H[c.id].ok ? '' : ': ' + (H[c.id].note || 'not working'))).join('\n'));
       });
-      GM_registerMenuCommand('Toggle auto-open', () => { toggleAutoOpen(); alert('Auto-open is now ' + (prefs.autoOpen ? 'ON (after ' + prefs.autoMin + ' min without activity)' : 'OFF')); });
-      GM_registerMenuCommand('Set auto-open delay…', () => {
-        const v = parseFloat(prompt('Open the Now Playing screen after how many minutes without activity?', String(prefs.autoMin)));
+      GM_registerMenuCommand('Toggle auto-open', () => { toggleAutoOpen(); alert('Auto-open is now ' + (prefs.autoOpen ? 'ON (' + prefs.awaySec + ' s after switching away, or ' + prefs.autoMin + ' min idle on the page)' : 'OFF')); });
+      GM_registerMenuCommand('Set switch-away delay…', () => {
+        const v = parseFloat(prompt('Open the Now Playing screen how many seconds after you switch to another window?', String(prefs.awaySec)));
+        if (v >= 3 && v <= 3600) { prefs.awaySec = v; savePrefs(); if (S.built) applyPrefs(); }
+      });
+      GM_registerMenuCommand('Set idle-on-page delay…', () => {
+        const v = parseFloat(prompt('Open the Now Playing screen after how many minutes without activity on the page itself?', String(prefs.autoMin)));
         if (v > 0 && v < 600) { prefs.autoMin = v; savePrefs(); if (S.built) applyPrefs(); }
       });
     } catch (e) { /* ignore */ }

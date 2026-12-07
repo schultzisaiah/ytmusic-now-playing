@@ -37,7 +37,10 @@ It's a single [Tampermonkey](https://www.tampermonkey.net/) userscript with no b
 **🖥️ Made for a second screen**
 - The layout adapts to the screen shape: side by side on 16:9, stacked on 4:3 (iPad), and the queue moves to the bottom in portrait.
 - After 3 seconds without mouse movement, the screen relaxes into an **ambient mode**. Controls, toolbar and cursor fade away, and the up-next list loses its cards and fades down the list. Move the mouse and everything is interactive again.
-- **Auto-open:** opens by itself after 3 minutes without activity while music is playing, like a screen saver. Turn it off with the ⏳ toolbar button or `T` (then it opens only when you ask), or change the delay from the Tampermonkey menu.
+- **Auto-open**, like a screen saver, while music is playing and the page is visible:
+  - **10 seconds after you switch to another window or app.** Good for a second monitor. If you come back within 15 seconds, it closes itself again, since that was probably just a glance.
+  - **After 3 minutes without activity** if you stay on the YouTube Music page.
+  - Turn it off with the ⏳ toolbar button or `T` (then it opens only when you ask), or change either delay from the Tampermonkey menu. Note that clicking into the browser's side panel or devtools also counts as switching away.
 - **Burn-in protection:** the whole layout drifts by up to ~10 px over many minutes, too slowly to see. That's kinder to OLED screens and to iPads left on for hours.
 - One-click fullscreen, a large clock, and a wake lock that stops the display from sleeping while the screen is open.
 
