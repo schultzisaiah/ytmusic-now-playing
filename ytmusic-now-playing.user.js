@@ -7,7 +7,7 @@
 // @downloadURL  https://raw.githubusercontent.com/schultzisaiah/ytmusic-now-playing/main/ytmusic-now-playing.user.js
 // @updateURL    https://raw.githubusercontent.com/schultzisaiah/ytmusic-now-playing/main/ytmusic-now-playing.user.js
 // @license      MIT
-// @version      3.5.3
+// @version      3.6.0
 // @description  A full-screen, album-art-driven "now playing" screen for YouTube Music in a Material 3 Expressive style: dynamic color from the cover, shape-morphing controls, wavy progress, spectrum analyzer and up-next queue. Press \ or click the monitor icon in the player bar.
 // @match        https://music.youtube.com/*
 // @grant        GM_xmlhttpRequest
@@ -1675,8 +1675,11 @@ ${PROPS}
     const mix = easeOutBack(mt);
     const bt = (now - S.burstT0) / 1400;
     const burst = bt >= 0 && bt < 1 ? Math.pow(Math.sin(Math.PI * bt), 2) : 0;
-    if (burst) S.burstRot += 0.012 * burst;
-    const animating = mt < 1 || burst > 0 || prefs.shape === 'cookie';
+    // Track change: the cut-out makes one full turn over 1.8 s, easing in slowly and coasting to a stop.
+    // A full turn maps every shape onto itself, so it lands exactly where the normal slow drift continues.
+    const sp = (now - S.burstT0) / 1800;
+    const spin = sp >= 0 && sp < 1 ? TAU * (sp < 0.5 ? 4 * sp * sp * sp : 1 - Math.pow(-2 * sp + 2, 3) / 2) : 0;
+    const animating = mt < 1 || burst > 0 || spin > 0 || prefs.shape === 'cookie';
     if (!animating && S.shapeStatic === prefs.shape) return;
     S.shapeStatic = animating ? '' : prefs.shape;
     const to = SHAPE_R[prefs.shape] || SHAPE_R.cookie;
@@ -1684,10 +1687,10 @@ ${PROPS}
     if (mt >= 1) S.shapeFrom = null;
     const pts = [];
     for (let i = 0; i < 144; i++) {
-      const t = (i / 144) * TAU;
-      let r = to(t);
-      if (from) { const r0 = from(t); r = r0 + (r - r0) * mix; }
-      if (burst) { const f = 0.8 + 0.12 * Math.cos(8 * (t - S.burstRot)); r += (f - r) * burst * 0.85; }
+      const t = (i / 144) * TAU, ts = t - spin; // ts: angle in the spinning shape's own frame
+      let r = to(ts);
+      if (from) { const r0 = from(ts); r = r0 + (r - r0) * mix; }
+      if (burst) { const f = 0.8 + 0.12 * Math.cos(8 * (ts - S.burstRot)); r += (f - r) * burst * 0.85; }
       pts.push([0.5 + 0.5 * r * Math.cos(t), 0.5 + 0.5 * r * Math.sin(t)]);
     }
     E.frame.style.clipPath = toPolygon(pts);
