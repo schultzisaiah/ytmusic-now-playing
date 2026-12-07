@@ -7,7 +7,7 @@
 // @downloadURL  https://raw.githubusercontent.com/schultzisaiah/ytmusic-now-playing/main/ytmusic-now-playing.user.js
 // @updateURL    https://raw.githubusercontent.com/schultzisaiah/ytmusic-now-playing/main/ytmusic-now-playing.user.js
 // @license      MIT
-// @version      3.3.1
+// @version      3.4.0
 // @description  A full-screen, album-art-driven "now playing" screen for YouTube Music in a Material 3 Expressive style: dynamic color from the cover, shape-morphing controls, wavy progress, spectrum analyzer and up-next queue. Press \ or click the monitor icon in the player bar.
 // @match        https://music.youtube.com/*
 // @grant        GM_xmlhttpRequest
@@ -252,7 +252,7 @@ ${PROPS}
 #ytmnp .np-prev[hidden]{display:none}
 #ytmnp .np-phead{font-size:15px;font-weight:650;color:var(--on-sv);padding:0 8px;display:flex;align-items:center;gap:8px}
 #ytmnp .np-phead svg{width:18px;height:18px;fill:currentColor}
-#ytmnp .np-qitem.np-past .np-qtext,#ytmnp .np-qitem.np-past img,#ytmnp .np-qitem.np-past .np-qph{opacity:.62}
+#ytmnp .np-qitem.np-past:not(.np-current) .np-qtext,#ytmnp .np-qitem.np-past:not(.np-current) img,#ytmnp .np-qitem.np-past:not(.np-current) .np-qph{opacity:.62}
 #ytmnp .np-qitem.np-past:hover .np-qtext,#ytmnp .np-qitem.np-past:hover img{opacity:1}
 #ytmnp.np-idle .np-prev{opacity:0;pointer-events:none}
 #ytmnp .np-qitem{flex:0 0 auto;display:grid;grid-template-columns:52px 1fr auto;gap:14px;align-items:center;padding:10px 16px 10px 10px;
@@ -287,15 +287,29 @@ ${PROPS}
 #ytmnp .np-qhandle:hover{opacity:1;background:color-mix(in srgb,currentColor 12%,transparent)}
 #ytmnp.np-idle .np-qact{display:none}
 /* drag to reorder */
+#ytmnp .np-qitem{user-select:none;-webkit-user-select:none}
 #ytmnp .np-qitem.np-drag{cursor:grab;touch-action:none}
 #ytmnp.np-dragging,#ytmnp.np-dragging *{cursor:grabbing!important;user-select:none}
-#ytmnp .np-qlist.np-dragging .np-qitem:not(.np-lift){transition:transform .42s var(--spring),border-radius .5s var(--spring),background-color 1s ease}
+#ytmnp .np-qscroll.np-dragging .np-qitem:not(.np-lift){transition:transform .42s var(--spring),border-radius .5s var(--spring),background-color 1s ease}
 #ytmnp .np-qitem.np-lift{position:relative;z-index:3;transition:box-shadow .2s ease!important;background:var(--s3)!important;border-radius:22px!important;
   box-shadow:0 16px 36px rgba(0,0,0,.5),0 0 0 1px color-mix(in srgb,var(--p) 40%,transparent)}
 #ytmnp .np-qitem.np-lift .np-qact{opacity:0!important}
 #ytmnp .np-qitem.np-gone{animation:ytmnp-row-out .4s cubic-bezier(.4,0,1,1) forwards;pointer-events:none}
 @keyframes ytmnp-row-out{to{opacity:0;transform:translateX(40px) scale(.96)}}
+#ytmnp .np-qitem.np-drop{transition:transform .45s var(--spring),box-shadow .3s ease!important}
 #ytmnp .np-qitem.np-settle{animation:ytmnp-settle .6s var(--spring)}
+/* the current song, between Previously played and Up next */
+#ytmnp .np-qitem.np-current{margin-top:8px;border-radius:26px;background:color-mix(in srgb,var(--p) 18%,var(--s1))}
+#ytmnp .np-qitem.np-current:hover{background:color-mix(in srgb,var(--p) 26%,var(--s1))}
+#ytmnp .np-qitem.np-current .np-qt{color:var(--p)}
+#ytmnp .np-qitem.np-current img{border-radius:50%}
+#ytmnp .np-eqmini{display:inline-flex;align-items:flex-end;gap:2px;height:14px;color:var(--p)}
+#ytmnp .np-eqmini i{display:block;width:3px;height:100%;background:currentColor;border-radius:2px;transform-origin:bottom;animation:ytmnp-eq 1s ease-in-out infinite}
+#ytmnp .np-eqmini i:nth-child(2){animation-delay:-.4s}
+#ytmnp .np-eqmini i:nth-child(3){animation-delay:-.7s}
+#ytmnp.np-paused .np-eqmini i{animation-play-state:paused;transform:scaleY(.3)}
+@keyframes ytmnp-eq{0%,100%{transform:scaleY(.3)}50%{transform:scaleY(1)}}
+#ytmnp .np-phead[hidden]{display:none}
 @keyframes ytmnp-settle{from{transform:scale(1.03)}to{transform:none}}
 
 /* self-check: quiet status button + details panel */
@@ -473,7 +487,8 @@ ${PROPS}
 
     E.qlist = h('ol', { class: 'np-qlist' });
     E.plist = h('ol', { class: 'np-plist' });
-    E.prev = h('div', { class: 'np-prev', hidden: '' }, h('div', { class: 'np-phead' }, icon('history'), h('span', { text: 'Previously played' })), E.plist);
+    E.phead = h('div', { class: 'np-phead' }, icon('history'), h('span', { text: 'Previously played' }));
+    E.prev = h('div', { class: 'np-prev', hidden: '' }, E.phead, E.plist);
     E.apSwitch = h('button', { class: 'np-switch', role: 'switch', 'aria-checked': 'false', 'aria-label': 'Autoplay',
       onclick: (e) => { e.stopPropagation(); e.preventDefault(); toggleAutoplay(); poke(); } }, h('span', { class: 'np-thumb' }, icon('check')));
     E.upHead = h('div', { class: 'np-qheadrow' }, h('div', { class: 'np-qhead', text: 'Up next' }),
@@ -513,8 +528,8 @@ ${PROPS}
         h('div', { class: 'np-toolbar' }, E.healthBtn, E.modeBtn, E.shapeBtn, E.queueBtn, E.autoBtn, E.fsBtn, E.closeBtn)),
       E.toast, E.tip, E.hpanel);
     E.root.addEventListener('click', () => E.hpanel.classList.remove('show'));
-    E.qlist.addEventListener('pointerdown', onRowPointerDown);
-    E.qlist.addEventListener('click', (e) => { if (performance.now() < S.noClickUntil) { e.stopPropagation(); e.preventDefault(); } }, true);
+    E.qscroll.addEventListener('pointerdown', onRowPointerDown);
+    E.qscroll.addEventListener('click', (e) => { if (performance.now() < S.noClickUntil) { e.stopPropagation(); e.preventDefault(); } }, true);
     renderHealth();
     document.body.append(E.root);
 
@@ -1094,12 +1109,14 @@ ${PROPS}
   }
 
   // Tracks before the current one (most recent last), i.e. what's been played in this queue.
+  // Songs already played (oldest first), followed by the current song (flagged `current`).
   function readHistory() {
     const items = $$('ytmusic-player-queue-item').filter((x) => !x.closest('#counterpart-renderer'));
     const sel = items.findIndex((x) => x.hasAttribute('selected'));
-    if (sel <= 0) return [];
-    return items.slice(Math.max(0, sel - 30), sel).map((el) => ({
-      el, auto: !!el.closest('#automix-contents'), title: txt(el, '.song-title'), by: txt(el, '.byline'), dur: txt(el, '.duration'), img: queueThumb(el),
+    if (sel < 0) return [];
+    return items.slice(Math.max(0, sel - 30), sel + 1).map((el, k, arr) => ({
+      el, current: k === arr.length - 1, auto: !!el.closest('#automix-contents'),
+      title: txt(el, '.song-title'), by: txt(el, '.byline'), dur: txt(el, '.duration'), img: queueThumb(el),
     }));
   }
   function clickQueueEl(el) {
@@ -1138,16 +1155,31 @@ ${PROPS}
 
   function renderHistory(force) {
     const hist = readHistory();
-    const sig = hist.map((x) => x.title + '\u0001' + x.by + '\u0001' + x.img).join('\u0002');
+    const sig = hist.map((x) => x.title + '\u0001' + x.by + '\u0001' + x.img + '\u0001' + x.current).join('\u0002');
     if (!force && sig === S.hsig) return false;
     S.hsig = sig;
+    const past = hist.filter((x) => !x.current);
     E.prev.hidden = !hist.length;
+    E.phead.hidden = !past.length;
     E.plist.replaceChildren(...hist.map((it, k) => {
+      const own = !it.auto && feat('reorder');
+      const acts = [];
+      let row;
+      if (it.current) {
+        if (own) acts.push(qhandle());
+        row = queueRow(it, ['np-qitem', 'np-past', 'np-current'].concat(own ? ['np-drag'] : []), 'Now playing. Click to play or pause', () => playPause(), acts);
+        const qd = row.querySelector('.np-qd');
+        qd.replaceChildren(h('span', { class: 'np-eqmini', 'aria-label': 'Now playing' }, h('i'), h('i'), h('i')));
+        return row;
+      }
       const cls = ['np-qitem', 'np-past'];
       if (k === 0) cls.push('np-gfirst');
-      if (k === hist.length - 1) cls.push('np-glast');
-      const acts = feat('reorder') ? [qbtn('playNext', 'Play next', () => playNext(it), 'Play “' + it.title + '” again right after this song')] : [];
-      return queueRow(it, cls, 'Play again', () => { const fresh = readHistory()[k]; if (fresh) clickQueueEl(fresh.el); }, acts);
+      if (k === past.length - 1) cls.push('np-glast');
+      if (feat('reorder')) acts.push(qbtn('playNext', 'Play next', () => playNext(it), 'Play “' + it.title + '” again right after this song'));
+      if (!it.auto && feat('menu')) acts.push(qbtn('remove', 'Remove from queue', () => removeItem(it, row), 'Take “' + it.title + '” out of your queue'));
+      if (own) { cls.push('np-drag'); acts.push(qhandle()); }
+      row = queueRow(it, cls, 'Play again', () => { const fresh = readHistory()[k]; if (fresh) clickQueueEl(fresh.el); }, acts);
+      return row;
     }));
     return true;
   }
@@ -1170,10 +1202,11 @@ ${PROPS}
     }
     // keep the view steady: rest on Up next, or (if the user scrolled up into history) keep what they're looking at
     const before = E.upHead.offsetTop, scrolled = E.qscroll.scrollTop;
+    const snap = flipSnap();
     const histChanged = renderHistory(force);
     const q = readQueue();
     const sig = ap + '|' + q.map((x) => x.title + '\u0001' + x.by + '\u0001' + x.img + '\u0001' + x.auto).join('\u0002');
-    if (!force && sig === S.qsig) { if (histChanged) settleQueue(before, scrolled); return; }
+    if (!force && sig === S.qsig) { if (histChanged) settleQueue(before, scrolled, snap); return; }
     S.qsig = sig;
     const out = [];
     q.forEach((it, i) => {
@@ -1199,12 +1232,40 @@ ${PROPS}
     if (!q.length) out.push(h('li', { class: 'np-qempty', text: ap ? 'Nothing queued' : 'End of your queue. Turn on Autoplay to keep the music going.' }));
     else if (!ap) out.push(h('li', { class: 'np-qempty', text: 'End of your queue. Autoplay is off.' }));
     E.qlist.replaceChildren(...out);
-    settleQueue(before, scrolled);
+    settleQueue(before, scrolled, snap);
   }
-  function settleQueue(before, scrolled) {
-    if (!S.qBrowsing) { anchorQueue(false); return; }
-    S.qProg = performance.now() + 50;
-    E.qscroll.scrollTop = scrolled + (E.upHead.offsetTop - before);
+  function settleQueue(before, scrolled, snap) {
+    if (!S.qBrowsing) anchorQueue(false);
+    else { S.qProg = performance.now() + 50; E.qscroll.scrollTop = scrolled + (E.upHead.offsetTop - before); }
+    flipPlay(snap);
+  }
+  /* FLIP: when the lists are rebuilt (after a drag, a removal or a song change), each song glides from where it
+     was on screen to its new place, and the Up next heading moves with them; new songs fade in. */
+  function flipRows() {
+    const out = [], seen = {};
+    for (const r of E.qscroll.querySelectorAll('.np-qitem')) {
+      const k = r._it ? r._it.title + '|' + r._it.by : r.textContent;
+      seen[k] = (seen[k] || 0) + 1;
+      out.push([k + '#' + seen[k], r]);
+    }
+    out.push(['__head', E.upHead], ['__phead', E.phead]);
+    return out;
+  }
+  function flipSnap() {
+    if (!S.open || !S.built) return null;
+    const m = new Map();
+    for (const [k, el] of flipRows()) if (el.getClientRects().length) m.set(k, el.getBoundingClientRect().top);
+    return m;
+  }
+  function flipPlay(snap) {
+    if (!snap || !snap.size) return;
+    for (const [k, el] of flipRows()) {
+      if (!el.getClientRects().length) continue;
+      const old = snap.get(k);
+      if (old == null) { if (k[0] !== '_') el.animate([{ opacity: 0, transform: 'scale(.96)' }, { opacity: 1, transform: 'none' }], { duration: 350, easing: 'ease-out' }); continue; }
+      const dy = old - el.getBoundingClientRect().top;
+      if (Math.abs(dy) > 1 && Math.abs(dy) < 1200) el.animate([{ transform: `translateY(${dy}px)` }, { transform: 'translateY(0)' }], { duration: 520, easing: SPRING_SOFT });
+    }
   }
 
   /* ------------------------------------------------------------ queue actions
@@ -1287,7 +1348,7 @@ ${PROPS}
   function onRowPointerDown(e) {
     const row = e.target.closest('.np-qitem.np-drag');
     if (!row || e.button !== 0 || (e.target.closest('.np-qbtn') && !e.target.closest('.np-qhandle'))) return;
-    const rows = [...E.qlist.querySelectorAll('.np-qitem.np-drag')];
+    const rows = [...E.qscroll.querySelectorAll('.np-qitem.np-drag')]; // played + current + upcoming (own queue), in queue order
     const d = { row, rows, from: rows.indexOf(row), to: rows.indexOf(row), y0: e.clientY, s0: E.qscroll.scrollTop, y: e.clientY, active: false, id: e.pointerId };
     const move = (ev) => {
       if (ev.pointerId !== d.id) return;
@@ -1295,8 +1356,10 @@ ${PROPS}
       if (!d.active) {
         if (Math.abs(d.y - d.y0) < 6) return;
         d.active = true; S.dragging = true;
-        d.tops = rows.map((r) => r.offsetTop); d.h = row.offsetHeight + 3;
-        row.classList.add('np-lift'); E.qlist.classList.add('np-dragging'); E.root.classList.add('np-dragging');
+        const sr = E.qscroll.getBoundingClientRect(), st = E.qscroll.scrollTop;
+        d.tops = rows.map((r) => r.getBoundingClientRect().top - sr.top + st); // positions in scroll content (spans both sections)
+        d.hh = row.offsetHeight;
+        row.classList.add('np-lift'); E.qscroll.classList.add('np-dragging'); E.root.classList.add('np-dragging');
         hideTip();
         try { row.setPointerCapture(d.id); } catch (err) { /* ignore */ }
         const tick = () => { if (!d.active) return; autoScroll(d); layout(d); d.raf = requestAnimationFrame(tick); };
@@ -1312,34 +1375,36 @@ ${PROPS}
       if (!d.active) return;
       d.active = false; cancelAnimationFrame(d.raf);
       S.noClickUntil = performance.now() + 300;
-      E.qlist.classList.remove('np-dragging'); E.root.classList.remove('np-dragging');
-      rows.forEach((r) => { r.style.transform = ''; });
+      E.root.classList.remove('np-dragging');
       row.classList.remove('np-lift');
+      row.classList.add('np-drop');
+      const cleanup = () => { E.qscroll.classList.remove('np-dragging'); rows.forEach((r) => { r.style.transform = ''; r.classList.remove('np-drop'); }); };
+      S.dragging = false;
       if (d.to !== d.from) {
-        const target = rows[d.to];
-        target.parentElement.insertBefore(row, d.to > d.from ? target.nextSibling : target);
-        row.classList.add('np-settle'); setTimeout(() => row.classList.remove('np-settle'), 650);
-        S.dragging = false;
-        if (!moveInQueue(row._it.el, target._it.el, d.to > d.from)) refreshQueue(true);
-      } else S.dragging = false;
+        // glide into the new slot and hold the layout until the list is rebuilt from YT Music's updated queue
+        row.style.transform = `translateY(${d.tops[d.to] - d.tops[d.from]}px)`;
+        if (!moveInQueue(row._it.el, rows[d.to]._it.el, d.to > d.from)) { cleanup(); refreshQueue(true); }
+        setTimeout(() => { if (row.isConnected) cleanup(); }, 1200);
+      } else { row.style.transform = ''; setTimeout(cleanup, 450); }
       poke();
     };
     window.addEventListener('pointermove', move, true);
     window.addEventListener('pointerup', up, true);
     window.addEventListener('pointercancel', up, true);
   }
+  // Rows slide into their neighbour's exact slot, so gaps (like the Up next heading) are respected.
   function layout(d) {
     const dy = d.y - d.y0 + (E.qscroll.scrollTop - d.s0);
     d.row.style.transform = `translateY(${dy}px) scale(1.03)`;
-    const center = d.tops[d.from] + d.h / 2 + dy;
+    const center = d.tops[d.from] + d.hh / 2 + dy;
     let to = 0;
-    for (let j = 0; j < d.rows.length; j++) if (j !== d.from && d.tops[j] + d.h / 2 < center) to++;
+    for (let j = 0; j < d.rows.length; j++) if (j !== d.from && d.tops[j] + d.hh / 2 < center) to++;
     d.to = to;
     d.rows.forEach((r, j) => {
       if (j === d.from) return;
       let off = 0;
-      if (d.from < j && j <= to) off = -d.h;
-      else if (to <= j && j < d.from) off = d.h;
+      if (d.from < j && j <= to) off = d.tops[j - 1] - d.tops[j];
+      else if (to <= j && j < d.from) off = d.tops[j + 1] - d.tops[j];
       r.style.transform = off ? `translateY(${off}px)` : '';
     });
   }
