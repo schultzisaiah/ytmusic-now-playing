@@ -1,0 +1,1007 @@
+// ==UserScript==
+// @name         YT Music: Now Playing Screen (Material Expressive)
+// @namespace    ytm-now-playing
+// @author       schultzisaiah
+// @homepageURL  https://github.com/schultzisaiah/ytmusic-now-playing
+// @supportURL   https://github.com/schultzisaiah/ytmusic-now-playing/issues
+// @downloadURL  https://raw.githubusercontent.com/schultzisaiah/ytmusic-now-playing/main/ytmusic-now-playing.user.js
+// @updateURL    https://raw.githubusercontent.com/schultzisaiah/ytmusic-now-playing/main/ytmusic-now-playing.user.js
+// @license      MIT
+// @version      2.4.0
+// @description  A full-screen, album-art-driven "now playing" screen for YouTube Music in a Material 3 Expressive style: dynamic color from the cover, shape-morphing controls, wavy progress, spectrum analyzer and up-next queue. Press \ or click the monitor icon in the player bar.
+// @match        https://music.youtube.com/*
+// @grant        GM_xmlhttpRequest
+// @grant        unsafeWindow
+// @connect      googleusercontent.com
+// @connect      lh3.googleusercontent.com
+// @connect      yt3.googleusercontent.com
+// @connect      ytimg.com
+// @connect      i.ytimg.com
+// @run-at       document-idle
+// @noframes
+// ==/UserScript==
+
+(function () {
+  'use strict';
+  if (window.__ytmnpLoaded) return;
+  window.__ytmnpLoaded = true;
+
+  const W = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window;
+  const $ = (s, r = document) => r.querySelector(s);
+  const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
+  const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+  const txt = (root, sel) => { const e = root && root.querySelector(sel); return e ? e.textContent.trim() : ''; };
+  const TAU = Math.PI * 2;
+
+  /* ------------------------------------------------------------ prefs */
+  const PREF_KEY = 'ytmnp:prefs';
+  const MODES = [['bars', 'Bars'], ['wave', 'Wave'], ['off', 'Off']];
+  const SHAPES = [['cookie', 'Cookie'], ['rounded', 'Rounded'], ['circle', 'Circle']];
+  const prefs = { mode: 'bars', shape: 'cookie', queue: true, idleMs: 3000 };
+  try { Object.assign(prefs, JSON.parse(localStorage.getItem(PREF_KEY) || '{}')); } catch (e) { /* ignore */ }
+  const savePrefs = () => { try { localStorage.setItem(PREF_KEY, JSON.stringify(prefs)); } catch (e) { /* ignore */ } };
+
+  /* ------------------------------------------------------------ Material shapes (polar "cookie"/"flower"/"clover") */
+  function blob(lobes, amp, rot = 0, steps = 160) {
+    const pts = [];
+    for (let i = 0; i < steps; i++) {
+      const t = (i / steps) * TAU;
+      const r = 1 - amp + amp * Math.cos(lobes * (t + rot));
+      pts.push([0.5 + 0.5 * r * Math.cos(t), 0.5 + 0.5 * r * Math.sin(t)]);
+    }
+    return pts;
+  }
+  const toPolygon = (pts) => 'polygon(' + pts.map((p) => (p[0] * 100).toFixed(2) + '% ' + (p[1] * 100).toFixed(2) + '%').join(',') + ')';
+  const toPath = (pts) => 'M' + pts.map((p) => (p[0] * 100).toFixed(2) + ' ' + (p[1] * 100).toFixed(2)).join('L') + 'Z';
+  const COOKIE_SMALL = toPolygon(blob(9, 0.06, 0, 90));
+
+  /* ------------------------------------------------------------ icons (no innerHTML: YT Music enforces Trusted Types) */
+  const NS = 'http://www.w3.org/2000/svg';
+  const ICONS = {
+    play: 'M8 5.14v13.72a1 1 0 0 0 1.52.85l10.6-6.86a1 1 0 0 0 0-1.7L9.52 4.29A1 1 0 0 0 8 5.14z',
+    pause: 'M7 5h3a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zm7 0h3a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1h-3a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z',
+    prev: 'M7 6a1 1 0 0 1 1 1v10a1 1 0 0 1-2 0V7a1 1 0 0 1 1-1zm3.6 6.82 7.83 5.2A1 1 0 0 0 20 17.2V6.8a1 1 0 0 0-1.57-.82l-7.83 5.2a1 1 0 0 0 0 1.64z',
+    next: 'M17 6a1 1 0 0 1 1 1v10a1 1 0 0 1-2 0V7a1 1 0 0 1 1-1zm-3.6 6.82-7.83 5.2A1 1 0 0 1 4 17.2V6.8a1 1 0 0 1 1.57-.82l7.83 5.2a1 1 0 0 1 0 1.64z',
+    close: 'M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z',
+    fs: 'M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z',
+    fsExit: 'M5 16h3v3h2v-5H5v2zm3-8H5v2h5V5H8v3zm6 11h2v-3h3v-2h-5v5zm2-11V5h-2v5h5V8h-3z',
+    queue: 'M15 6H3v2h12V6zm0 4H3v2h12v-2zM3 16h8v-2H3v2zM17 6v8.18c-.31-.11-.65-.18-1-.18-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3V8h3V6h-5z',
+    viz: 'M10 20h4V4h-4v16zm-6 0h4v-8H4v8zM16 9v11h4V9h-4z',
+    shape: 'M12 2l-5.5 9h11L12 2zm5.5 11a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9zM3 13.5h8v8H3v-8z',
+    screen: 'M21 2H3c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h7v2H8v2h8v-2h-2v-2h7c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm0 14H3V4h18v12z',
+  };
+  function icon(name) {
+    const s = document.createElementNS(NS, 'svg');
+    s.setAttribute('viewBox', '0 0 24 24');
+    const p = document.createElementNS(NS, 'path');
+    p.setAttribute('d', ICONS[name]);
+    s.append(p);
+    return s;
+  }
+  const setIcon = (btn, name) => btn.querySelector('path').setAttribute('d', ICONS[name]);
+  function shapeSvg(cls, lobes, amp) {
+    const s = document.createElementNS(NS, 'svg');
+    s.setAttribute('viewBox', '0 0 100 100');
+    s.setAttribute('class', cls);
+    const p = document.createElementNS(NS, 'path');
+    p.setAttribute('d', toPath(blob(lobes, amp, 0, 200)));
+    s.append(p);
+    return s;
+  }
+
+  function h(tag, props, ...kids) {
+    const el = document.createElement(tag);
+    if (props) for (const [k, v] of Object.entries(props)) {
+      if (v == null) continue;
+      if (k === 'class') el.className = v;
+      else if (k === 'text') el.textContent = v;
+      else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+      else el.setAttribute(k, v);
+    }
+    for (const kid of kids.flat()) if (kid != null) el.append(kid);
+    return el;
+  }
+  const btn = (ic, title, fn, cls) =>
+    h('button', { class: 'np-btn' + (cls ? ' ' + cls : ''), title, 'aria-label': title, onclick: (e) => { e.stopPropagation(); fn(); poke(); } }, icon(ic));
+
+  /* ------------------------------------------------------------ styles */
+  const ROLES = ['p', 'on-p', 'pc', 'on-pc', 'sc', 'on-sc', 't', 'tc', 'on-tc', 's', 's1', 's2', 's3', 'on-s', 'on-sv', 'out', 'inv', 'on-inv'];
+  const ROLE_INIT = {
+    p: '#d0bcff', 'on-p': '#381e72', pc: '#4f378b', 'on-pc': '#eaddff', sc: '#4a4458', 'on-sc': '#e8def8',
+    t: '#efb8c8', tc: '#633b48', 'on-tc': '#ffd8e4', s: '#141218', s1: '#211f26', s2: '#2b2930', s3: '#36343b',
+    'on-s': '#e6e0e9', 'on-sv': '#cac4d0', out: '#938f99', inv: '#e6e0e9', 'on-inv': '#322f35',
+  };
+  const PROPS = ROLES.map((r) => `@property --${r}{syntax:'<color>';inherits:true;initial-value:${ROLE_INIT[r]}}`).join('\n');
+  const COLOR_TRANSITIONS = ROLES.map((r) => `--${r} 1.4s ease`).join(',');
+  const SPRING = 'linear(0,0.009,0.035 2.1%,0.141 4.4%,0.723 12.9%,0.938 16.7%,1.017 19.4%,1.067,1.099 24.3%,1.108 26%,1.104,1.086 30.3%,1.004 38.7%,0.987 42.1%,0.983 45%,0.989 50.8%,1.001 61.8%,1.004 69.2%,1)';
+  const SPRING_SOFT = 'linear(0,0.034 1.9%,0.136 4%,0.494 9.9%,0.792 16.3%,0.906 20.3%,0.981 25.1%,1.02 30.6%,1.03 35.4%,1.025 42%,1.005 58%,1)';
+
+  const CSS = `
+${PROPS}
+#ytmnp{position:fixed;inset:0;z-index:2147483000;background:var(--s);color:var(--on-s);overflow:hidden;
+  font-family:"Google Sans Flex","Google Sans","YouTube Sans","Roboto",system-ui,sans-serif;-webkit-font-smoothing:antialiased;
+  font-variation-settings:"ROND" 100;
+  --spring:${SPRING};--spring-soft:${SPRING_SOFT};--qw:clamp(300px,27vw,420px);
+  opacity:0;visibility:hidden;transition:opacity .6s ease,visibility 0s linear .6s,${COLOR_TRANSITIONS}}
+#ytmnp.np-open{opacity:1;visibility:visible;transition:opacity .6s ease,${COLOR_TRANSITIONS}}
+#ytmnp *{box-sizing:border-box}
+#ytmnp.np-idle,#ytmnp.np-idle *{cursor:none!important}
+#ytmnp button{font:inherit}
+
+/* ---- background: blurred cover, tonal tint, floating Material shapes */
+#ytmnp .np-bg{position:absolute;inset:-12%;animation:ytmnp-drift 60s ease-in-out infinite alternate}
+#ytmnp .np-bg img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;
+  filter:blur(90px) saturate(1.4) brightness(.55);transition:opacity 2s ease}
+#ytmnp .np-bg img.on{opacity:1}
+@keyframes ytmnp-drift{0%{transform:scale(1) rotate(0)}50%{transform:scale(1.15) rotate(4deg) translate(-2%,1%)}100%{transform:scale(1.06) rotate(-3deg) translate(2%,-1%)}}
+#ytmnp .np-tint{position:absolute;inset:0;background:var(--s);opacity:.5}
+#ytmnp .np-deco{position:absolute;pointer-events:none}
+#ytmnp .np-deco path{transition:fill 1.4s ease}
+#ytmnp .np-deco.a{width:95vh;height:95vh;left:-30vh;bottom:-42vh;opacity:.42;animation:ytmnp-spin 150s linear infinite}
+#ytmnp .np-deco.a path{fill:var(--pc)}
+#ytmnp .np-deco.b{width:62vh;height:62vh;right:-16vh;top:-24vh;opacity:.32;animation:ytmnp-spin 200s linear infinite reverse}
+#ytmnp .np-deco.b path{fill:var(--tc)}
+@keyframes ytmnp-spin{to{transform:rotate(360deg)}}
+#ytmnp .np-shade{position:absolute;inset:0;pointer-events:none;background:linear-gradient(to top,rgba(0,0,0,.45),rgba(0,0,0,0) 40%)}
+
+#ytmnp .np-viz{position:absolute;left:0;bottom:0;width:100%;height:34vh;pointer-events:none;opacity:.92;
+  -webkit-mask-image:linear-gradient(to top,#000 35%,transparent);mask-image:linear-gradient(to top,#000 35%,transparent)}
+
+/* ---- stage */
+#ytmnp .np-stage{position:absolute;inset:0;padding:7vh 5vw 9vh;container:stage/size;transition:padding .8s var(--spring-soft)}
+#ytmnp.np-with-queue .np-stage{padding-right:calc(var(--qw) + 4vw)}
+#ytmnp .np-center{width:100%;height:100%;display:flex;align-items:center;justify-content:center;gap:5cqw}
+
+#ytmnp .np-art{position:relative;flex:0 0 auto;width:min(66cqh,44cqw);aspect-ratio:1/1;will-change:transform}
+#ytmnp .np-glow{position:absolute;inset:6%;border-radius:50%;background:var(--p);filter:blur(80px);opacity:.38}
+#ytmnp .np-shadow{position:absolute;inset:0;filter:drop-shadow(0 34px 50px rgba(0,0,0,.55))}
+#ytmnp .np-frame{position:absolute;inset:0;overflow:hidden;background:var(--s2);border-radius:16%;
+  transition:border-radius .9s var(--spring),filter .8s ease}
+#ytmnp .np-frame img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity 1s ease}
+#ytmnp .np-frame img.on{opacity:1}
+#ytmnp[data-shape=circle] .np-frame{border-radius:50%}
+#ytmnp[data-shape=cookie] .np-frame{border-radius:0}
+#ytmnp.np-paused .np-frame{filter:saturate(.55) brightness(.78)}
+#ytmnp .np-art.np-swap .np-shadow{animation:ytmnp-pop .9s var(--spring) both}
+@keyframes ytmnp-pop{from{transform:scale(.86)}to{transform:scale(1)}}
+
+/* ---- text */
+#ytmnp .np-meta{flex:1 1 auto;min-width:0;max-width:52cqw;display:flex;flex-direction:column;align-items:flex-start;gap:1.4vh}
+#ytmnp .np-title{font-size:min(5.4cqw,8.6cqh);line-height:1.04;font-weight:750;letter-spacing:-.02em;margin:.4vh 0 0;width:100%;
+  font-variation-settings:"ROND" 100,"wdth" 100;
+  display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;text-wrap:balance;padding-bottom:.06em}
+#ytmnp .np-title[data-len=s]{font-size:min(8.5cqw,14cqh)}
+#ytmnp .np-title[data-len=m]{font-size:min(6.8cqw,11cqh)}
+#ytmnp .np-title[data-len=xl]{font-size:min(4.3cqw,6.8cqh)}
+#ytmnp .np-artist{font-size:clamp(16px,min(3cqw,4.6cqh),36px);font-weight:600;color:var(--p);width:100%;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#ytmnp .np-album{font-size:clamp(13px,min(1.7cqw,2.7cqh),19px);color:var(--on-sv);width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* ---- wavy progress */
+#ytmnp .np-progress{margin-top:2.4cqh;width:min(100%,640px)}
+#ytmnp .np-pcan{display:block;width:100%;height:32px;cursor:pointer}
+#ytmnp .np-times{display:flex;justify-content:space-between;font-size:14px;font-weight:500;color:var(--on-sv);font-variant-numeric:tabular-nums;margin-top:2px}
+
+/* ---- buttons (shape-morphing button group) */
+#ytmnp .np-btn{appearance:none;border:0;padding:0;margin:0;display:grid;place-items:center;cursor:pointer;flex:0 0 auto;
+  transition:border-radius .55s var(--spring),width .55s var(--spring),background-color .25s ease,color .25s ease}
+#ytmnp .np-btn svg{fill:currentColor}
+#ytmnp .np-controls{--b:clamp(46px,9cqh,72px);display:flex;align-items:center;gap:8px;margin-top:1cqh;transition:opacity .6s ease}
+#ytmnp .np-controls .np-btn{height:var(--b);width:var(--b);border-radius:calc(var(--b)/2);background:var(--sc);color:var(--on-sc)}
+#ytmnp .np-controls .np-btn svg{width:calc(var(--b)*.42);height:calc(var(--b)*.42)}
+#ytmnp .np-controls .np-btn:hover{background:color-mix(in srgb,var(--sc),var(--on-sc) 10%)}
+#ytmnp .np-controls .np-btn:active{width:calc(var(--b)*1.2);border-radius:calc(var(--b)*.25)}
+#ytmnp .np-controls .np-play{width:calc(var(--b)*1.55);height:calc(var(--b)*1.22);border-radius:calc(var(--b)*.39);background:var(--p);color:var(--on-p)}
+#ytmnp .np-controls .np-play svg{width:calc(var(--b)*.53);height:calc(var(--b)*.53)}
+#ytmnp .np-controls .np-play:hover{background:color-mix(in srgb,var(--p),var(--on-p) 10%)}
+#ytmnp.np-paused .np-controls .np-play{border-radius:calc(var(--b)*.61);width:calc(var(--b)*1.78)}
+#ytmnp .np-controls .np-play:active{width:calc(var(--b)*1.9);border-radius:calc(var(--b)*.22)}
+#ytmnp.np-paused .np-controls .np-play:active{width:calc(var(--b)*1.98);border-radius:calc(var(--b)*.28)}
+
+/* ---- top bar: clock + floating toolbar */
+#ytmnp .np-top{position:absolute;top:0;left:0;right:0;display:flex;justify-content:space-between;align-items:center;padding:26px 32px;z-index:5}
+#ytmnp .np-clock{font-size:clamp(24px,2.3vw,44px);font-weight:600;letter-spacing:-.01em;color:var(--on-s);opacity:.85;
+  font-variant-numeric:tabular-nums;font-variation-settings:"ROND" 100,"wdth" 110}
+#ytmnp .np-toolbar{display:flex;gap:4px;padding:6px;border-radius:30px;background:color-mix(in srgb,var(--s2) 82%,transparent);
+  -webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);transition:opacity .6s ease,transform .6s var(--spring)}
+#ytmnp .np-toolbar .np-btn{width:48px;height:48px;border-radius:24px;background:transparent;color:var(--on-sv)}
+#ytmnp .np-toolbar .np-btn svg{width:22px;height:22px}
+#ytmnp .np-toolbar .np-btn:hover{background:color-mix(in srgb,transparent,var(--on-s) 10%)}
+#ytmnp .np-toolbar .np-btn.np-active{background:var(--pc);color:var(--on-pc);border-radius:16px}
+#ytmnp .np-toolbar .np-btn:active{width:58px;border-radius:14px}
+#ytmnp.np-idle .np-toolbar{opacity:0;pointer-events:none;transform:translateY(-12px) scale(.96)}
+#ytmnp.np-idle .np-controls{opacity:0;pointer-events:none}
+
+/* ---- up next: segmented list */
+#ytmnp .np-queue{position:absolute;top:0;right:0;bottom:0;width:var(--qw);padding:14vh 32px 17vh 16px;display:flex;flex-direction:column;gap:14px;
+  opacity:0;transform:translateX(48px);pointer-events:none;transition:opacity .6s ease,transform .8s var(--spring-soft)}
+#ytmnp.np-with-queue .np-queue{opacity:1;transform:none;pointer-events:auto}
+#ytmnp .np-qhead{font-size:22px;font-weight:650;padding:0 8px;color:var(--on-s);font-variation-settings:"ROND" 100}
+#ytmnp .np-qlist{list-style:none;margin:0;padding:0;overflow:hidden;flex:1 1 auto;display:flex;flex-direction:column;gap:3px;
+  -webkit-mask-image:linear-gradient(#000 70%,transparent);mask-image:linear-gradient(#000 70%,transparent)}
+#ytmnp .np-qitem{flex:0 0 auto;display:grid;grid-template-columns:52px 1fr auto;gap:14px;align-items:center;padding:10px 16px 10px 10px;
+  border-radius:6px;cursor:pointer;background:color-mix(in srgb,var(--s1) 78%,transparent);
+  transition:border-radius .5s var(--spring),background-color .25s ease}
+#ytmnp .np-qitem:first-child{border-radius:26px 26px 6px 6px;background:var(--sc);color:var(--on-sc)}
+#ytmnp .np-qitem:last-child{border-bottom-left-radius:26px;border-bottom-right-radius:26px}
+#ytmnp .np-qitem:hover{border-radius:26px;background:var(--s3)}
+#ytmnp .np-qitem:first-child:hover{background:color-mix(in srgb,var(--sc),var(--on-sc) 10%)}
+#ytmnp .np-qitem img,#ytmnp .np-qph{width:52px;height:52px;border-radius:14px;object-fit:cover;background:var(--s3);display:block;
+  transition:border-radius .5s var(--spring)}
+#ytmnp .np-qitem:first-child img{clip-path:${COOKIE_SMALL};border-radius:0}
+#ytmnp .np-qitem:hover img{border-radius:26px}
+#ytmnp .np-qtext{min-width:0}
+#ytmnp .np-qt{font-size:16px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#ytmnp .np-qb{font-size:13.5px;color:var(--on-sv);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
+#ytmnp .np-qitem:first-child .np-qb{color:inherit;opacity:.8}
+#ytmnp .np-qd{font-size:13px;font-weight:500;color:var(--on-sv);font-variant-numeric:tabular-nums}
+#ytmnp .np-qitem:first-child .np-qd{color:inherit;opacity:.8}
+#ytmnp .np-qempty{padding:14px 18px;border-radius:26px;color:var(--on-sv);font-size:15px;background:color-mix(in srgb,var(--s1) 78%,transparent)}
+
+/* ---- snackbar */
+#ytmnp .np-toast{position:absolute;left:50%;bottom:5vh;z-index:6;transform:translate(-50%,24px) scale(.9);opacity:0;pointer-events:none;
+  background:var(--inv);color:var(--on-inv);padding:14px 22px;border-radius:16px;font-size:15px;font-weight:500;
+  box-shadow:0 8px 24px rgba(0,0,0,.35);transition:opacity .3s ease,transform .6s var(--spring);max-width:80vw;text-align:center}
+#ytmnp .np-toast.show{opacity:1;transform:translate(-50%,0) scale(1)}
+
+/* ---- track-change entrance */
+@keyframes ytmnp-in{from{opacity:0;transform:translateY(26px)}to{opacity:1;transform:none}}
+#ytmnp .np-meta.np-enter>*{animation:ytmnp-in .9s var(--spring) both}
+#ytmnp .np-meta.np-enter>:nth-child(2){animation-delay:.04s}
+#ytmnp .np-meta.np-enter>:nth-child(3){animation-delay:.08s}
+#ytmnp .np-meta.np-enter>:nth-child(4){animation-delay:.12s}
+#ytmnp .np-meta.np-enter>:nth-child(n+5){animation-delay:.16s}
+
+/* stack cover above text whenever the free area is squarer than ~4:3 (iPad, portrait monitors, small windows) */
+@container stage (aspect-ratio < 1.3){
+  #ytmnp .np-center{flex-direction:column;gap:3.4cqh;text-align:center}
+  #ytmnp .np-art{width:min(54cqh,80cqw)}
+  #ytmnp .np-meta{max-width:94cqw;width:100%;align-items:center;gap:.9cqh}
+  #ytmnp .np-title{-webkit-line-clamp:2;margin-top:.2cqh}
+  #ytmnp .np-title{font-size:min(6.4cqw,6cqh)}
+  #ytmnp .np-title[data-len=s]{font-size:min(10cqw,9cqh)}
+  #ytmnp .np-title[data-len=m]{font-size:min(8cqw,7.4cqh)}
+  #ytmnp .np-title[data-len=xl]{font-size:min(5cqw,4.6cqh)}
+  #ytmnp .np-artist{font-size:clamp(16px,min(4.4cqw,3.6cqh),34px)}
+  #ytmnp .np-album{font-size:clamp(13px,min(2.6cqw,2.2cqh),18px)}
+  #ytmnp .np-progress{width:min(100%,560px);margin-top:1cqh}
+  #ytmnp .np-controls{--b:clamp(44px,7.4cqh,68px)}
+}
+@container stage (aspect-ratio < 1.3) and (max-height:600px){
+  #ytmnp .np-album{display:none}
+  #ytmnp .np-art{width:min(50cqh,80cqw)}
+}
+@media (max-width:900px){#ytmnp.np-with-queue .np-stage{padding-right:5vw}#ytmnp .np-queue{display:none}}
+@media (max-aspect-ratio:1/1){#ytmnp .np-stage{padding-bottom:20vh}#ytmnp .np-deco.a{left:-40vh}}
+/* portrait screens: the queue moves under the player as a full-width band */
+@media (max-aspect-ratio:4/5){
+  #ytmnp.np-with-queue .np-stage{padding:9vh 6vw 34vh}
+  #ytmnp .np-queue{display:flex;top:auto;left:0;right:0;bottom:3vh;width:auto;height:30vh;padding:0 8vw}
+  #ytmnp .np-qlist{-webkit-mask-image:linear-gradient(#000 60%,transparent);mask-image:linear-gradient(#000 60%,transparent)}
+}
+
+#ytmnp-launch{appearance:none;background:none;border:0;width:40px;height:40px;margin:0 4px;border-radius:50%;padding:0;
+  color:#fff;cursor:pointer;display:inline-grid;place-items:center;opacity:.7;transition:opacity .2s,background .2s,border-radius .4s}
+#ytmnp-launch:hover{opacity:1;background:rgba(255,255,255,.1);border-radius:12px}
+#ytmnp-launch svg{width:22px;height:22px;fill:currentColor}
+`;
+
+  /* ------------------------------------------------------------ state */
+  const DEFAULT_VIZ = [[208, 188, 255], [222, 186, 230], [239, 184, 200], [222, 186, 230], [234, 221, 255]];
+  const S = {
+    open: false, built: false, raf: 0, timers: [], idleT: 0, lock: null,
+    ctx: null, analyser: null, freq: null, hookedVideo: null, wantAudio: false, audioFailed: false,
+    trackKey: '', artUrl: '', palUrl: '', qsig: '', paused: null, lastSec: -1,
+    bandsN: 0, bands: null, levels: null, peaks: null, hold: null, vel: null, bass: 0, dpr: 1,
+    pal: DEFAULT_VIZ.map((c) => c.slice()), palTarget: DEFAULT_VIZ.map((c) => c.slice()),
+    prog: { p: [208, 188, 255], track: [54, 52, 59] },
+    shapeRot: 0, waveAmp: 0, wavePhase: 0,
+  };
+  const E = {};
+  const video = () => $('video');
+
+  /* ------------------------------------------------------------ build UI */
+  function build() {
+    if (S.built) return;
+    S.built = true;
+
+    E.bgA = h('img', { alt: '' }); E.bgB = h('img', { alt: '' });
+    E.artA = h('img', { alt: '' }); E.artB = h('img', { alt: '' });
+    E.canvas = h('canvas', { class: 'np-viz' });
+    E.frame = h('div', { class: 'np-frame' }, E.artA, E.artB);
+    E.shadow = h('div', { class: 'np-shadow' }, E.frame);
+    E.artWrap = h('div', { class: 'np-art' }, h('div', { class: 'np-glow' }), E.shadow);
+
+    E.title = h('h1', { class: 'np-title' });
+    E.artist = h('div', { class: 'np-artist' });
+    E.album = h('div', { class: 'np-album' });
+    E.pcan = h('canvas', { class: 'np-pcan', onclick: seekClick });
+    E.cur = h('span', { text: '0:00' }); E.dur = h('span', { text: '0:00' });
+    E.play = btn('play', 'Play / pause (Space)', playPause, 'np-play');
+
+    E.meta = h('div', { class: 'np-meta' },
+      E.title, E.artist, E.album,
+      h('div', { class: 'np-progress' }, E.pcan, h('div', { class: 'np-times' }, E.cur, E.dur)),
+      h('div', { class: 'np-controls' }, btn('prev', 'Previous (←)', prev), E.play, btn('next', 'Next (→)', next)));
+
+    E.qlist = h('ol', { class: 'np-qlist' });
+    E.clock = h('div', { class: 'np-clock' });
+    E.modeBtn = btn('viz', 'Visualizer (V)', cycleMode);
+    E.shapeBtn = btn('shape', 'Art shape (S)', cycleShape);
+    E.queueBtn = btn('queue', 'Up next (Q)', toggleQueue);
+    E.fsBtn = btn('fs', 'Fullscreen (F)', toggleFs);
+    E.toast = h('div', { class: 'np-toast' });
+
+    E.root = h('div', { id: 'ytmnp' },
+      h('div', { class: 'np-bg' }, E.bgA, E.bgB),
+      h('div', { class: 'np-tint' }),
+      shapeSvg('np-deco a', 9, 0.07),
+      shapeSvg('np-deco b', 4, 0.16),
+      h('div', { class: 'np-shade' }),
+      E.canvas,
+      h('div', { class: 'np-stage' }, h('div', { class: 'np-center' }, E.artWrap, E.meta)),
+      h('aside', { class: 'np-queue' }, h('div', { class: 'np-qhead', text: 'Up next' }), E.qlist),
+      h('div', { class: 'np-top' }, E.clock,
+        h('div', { class: 'np-toolbar' }, E.modeBtn, E.shapeBtn, E.queueBtn, E.fsBtn, btn('close', 'Close (Esc)', close))),
+      E.toast);
+    document.body.append(E.root);
+
+    E.g = E.canvas.getContext('2d');
+    E.pg = E.pcan.getContext('2d');
+    new ResizeObserver(sizeCanvas).observe(E.canvas);
+    new ResizeObserver(sizeCanvas).observe(E.pcan);
+    E.root.addEventListener('mousemove', poke);
+    E.root.addEventListener('mousedown', poke);
+    E.root.addEventListener('dblclick', (e) => { if (!e.target.closest('button,.np-qitem,.np-pcan')) toggleFs(); });
+    document.addEventListener('fullscreenchange', () => {
+      const fs = document.fullscreenElement === E.root;
+      setIcon(E.fsBtn, fs ? 'fsExit' : 'fs');
+      E.fsBtn.classList.toggle('np-active', fs);
+    });
+    applyPrefs();
+  }
+
+  function applyPrefs() {
+    E.root.classList.toggle('np-with-queue', !!prefs.queue);
+    E.root.dataset.shape = prefs.shape;
+    if (prefs.shape !== 'cookie') E.frame.style.clipPath = '';
+    E.queueBtn.classList.toggle('np-active', !!prefs.queue);
+    E.modeBtn.classList.toggle('np-active', prefs.mode !== 'off');
+    E.modeBtn.title = `Visualizer: ${(MODES.find((m) => m[0] === prefs.mode) || MODES[0])[1]} (V)`;
+    E.shapeBtn.title = `Art shape: ${(SHAPES.find((m) => m[0] === prefs.shape) || SHAPES[0])[1]} (S)`;
+  }
+
+  function sizeCanvas() {
+    S.dpr = Math.min(2, window.devicePixelRatio || 1);
+    for (const c of [E.canvas, E.pcan]) {
+      c.width = Math.round(c.clientWidth * S.dpr);
+      c.height = Math.round(c.clientHeight * S.dpr);
+    }
+  }
+
+  /* ------------------------------------------------------------ open / close */
+  function loadFont() {
+    if (document.getElementById('ytmnp-font')) return;
+    document.head.append(h('link', {
+      id: 'ytmnp-font', rel: 'stylesheet',
+      href: 'https://fonts.googleapis.com/css2?family=Google+Sans+Flex:opsz,wght,wdth,ROND@6..144,100..1000,25..151,0..100&display=swap',
+    }));
+  }
+
+  function open() {
+    loadFont();
+    build();
+    if (S.open) return;
+    S.open = true;
+    S.wantAudio = true;
+    E.root.classList.add('np-open');
+    document.documentElement.style.overflow = 'hidden';
+    hookAudio();
+    refreshTrack(true);
+    refreshQueue(true);
+    tickClock();
+    S.timers.push(setInterval(() => { refreshTrack(false); refreshQueue(false); }, 800));
+    S.timers.push(setInterval(tickClock, 1000));
+    S.raf = requestAnimationFrame(frame);
+    requestWakeLock();
+    poke();
+  }
+
+  function close() {
+    if (!S.open) return;
+    S.open = false;
+    E.root.classList.remove('np-open', 'np-idle');
+    document.documentElement.style.overflow = '';
+    cancelAnimationFrame(S.raf);
+    S.timers.forEach(clearInterval); S.timers = [];
+    clearTimeout(S.idleT);
+    if (S.lock) { S.lock.release().catch(() => {}); S.lock = null; }
+    if (document.fullscreenElement === E.root) document.exitFullscreen().catch(() => {});
+  }
+
+  function poke() {
+    if (!S.open) return;
+    E.root.classList.remove('np-idle');
+    clearTimeout(S.idleT);
+    S.idleT = setTimeout(() => E.root.classList.add('np-idle'), prefs.idleMs);
+  }
+
+  function toast(msg, ms = 1800) {
+    E.toast.textContent = msg;
+    E.toast.classList.add('show');
+    clearTimeout(E.toastT);
+    E.toastT = setTimeout(() => E.toast.classList.remove('show'), ms);
+  }
+
+  async function requestWakeLock() {
+    try {
+      if (S.open && !S.lock && 'wakeLock' in navigator && document.visibilityState === 'visible') {
+        S.lock = await navigator.wakeLock.request('screen');
+        S.lock.addEventListener('release', () => { S.lock = null; });
+      }
+    } catch (e) { /* not allowed; ignore */ }
+  }
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') requestWakeLock(); });
+
+  function tickClock() {
+    E.clock.textContent = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }).replace(/\s?[AP]M$/i, '');
+  }
+
+  /* ------------------------------------------------------------ player control */
+  function clickPB(sel) {
+    const host = $('ytmusic-player-bar ' + sel);
+    if (!host) return;
+    (host.querySelector('button') || host).click();
+  }
+  const prev = () => clickPB('.previous-button');
+  const next = () => clickPB('.next-button');
+  const playPause = () => clickPB('#play-pause-button');
+
+  /* Track-relative [current, duration] in seconds.
+     YT Music plays songs back to back by loading the next song into the same <video> element, so
+     video.currentTime/duration can span two songs. Prefer the player's own per-track API, checked
+     against the player bar's progress slider. Fall back to the <video> element only if both are missing. */
+  function getTimes() {
+    let c = NaN, d = NaN;
+    const mp = W.document.getElementById('movie_player');
+    try {
+      if (mp && typeof mp.getDuration === 'function') { d = +mp.getDuration(); c = +mp.getCurrentTime(); }
+    } catch (e) { /* ignore */ }
+    const sl = $('ytmusic-player-bar #progress-bar');
+    const sd = sl ? +sl.getAttribute('aria-valuemax') : NaN;
+    const sc = sl ? +sl.getAttribute('aria-valuenow') : NaN;
+    if (sd > 0 && (!(d > 0) || Math.abs(d - sd) > 2)) { d = sd; if (!(c >= 0) || c > sd || Math.abs(c - sc) > 3) c = sc; }
+    if (!(d > 0) || !isFinite(d)) {
+      const v = video();
+      if (v && isFinite(v.duration) && v.duration > 0) { d = v.duration; c = v.currentTime; }
+    }
+    if (!(d > 0) || !isFinite(d)) return [0, 0];
+    return [clamp(c || 0, 0, d), d];
+  }
+
+  function seekClick(e) {
+    const [, d] = getTimes();
+    if (!d) return;
+    const r = E.pcan.getBoundingClientRect();
+    const t = clamp((e.clientX - r.left) / r.width, 0, 1) * d;
+    const mp = W.document.getElementById('movie_player');
+    if (mp && typeof mp.seekTo === 'function') mp.seekTo(t, true);
+    else { const v = video(); if (v) v.currentTime = t; }
+  }
+
+  function toggleFs() {
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    else E.root.requestFullscreen().catch(() => {});
+  }
+  function toggleQueue() { prefs.queue = !prefs.queue; savePrefs(); applyPrefs(); }
+  function cycleMode() {
+    const i = MODES.findIndex((m) => m[0] === prefs.mode);
+    prefs.mode = MODES[(i + 1) % MODES.length][0];
+    savePrefs(); applyPrefs();
+    if (S.audioFailed && prefs.mode !== 'off') toast('Visualizer unavailable: another extension is using the audio');
+    else toast('Visualizer: ' + MODES.find((m) => m[0] === prefs.mode)[1]);
+  }
+  function cycleShape() {
+    const i = SHAPES.findIndex((m) => m[0] === prefs.shape);
+    prefs.shape = SHAPES[(i + 1) % SHAPES.length][0];
+    savePrefs(); applyPrefs();
+    toast('Art shape: ' + SHAPES.find((m) => m[0] === prefs.shape)[1]);
+  }
+
+  /* ------------------------------------------------------------ track info */
+  function resizeGoogleImg(u, size) {
+    const slash = u.lastIndexOf('/'), eq = u.lastIndexOf('=');
+    return (eq > slash ? u.slice(0, eq) : u) + `=w${size}-h${size}-l90-rj`;
+  }
+  function hiRes(u) {
+    if (!u) return u;
+    if (/googleusercontent\.com/.test(u)) return resizeGoogleImg(u, 1200);
+    if (/ytimg\.com\/vi/.test(u)) return u.replace(/\/[a-z]*default\.jpg.*$/, '/maxresdefault.jpg');
+    return u;
+  }
+  const smallArt = (u) => (u && /googleusercontent\.com/.test(u) ? resizeGoogleImg(u, 96) : u);
+
+  function readTrack() {
+    const pb = $('ytmusic-player-bar');
+    const md = W.navigator.mediaSession && W.navigator.mediaSession.metadata;
+    const parts = (txt(pb, '.subtitle .byline') || txt(pb, '.byline'))
+      .split('•').map((s) => s.trim()).filter((s) => s && !/\b(views?|likes?|plays?)\b/i.test(s));
+    const year = parts.find((p) => /^\d{4}$/.test(p)) || '';
+    const title = (md && md.title) || txt(pb, '.title');
+    const artist = (md && md.artist) || parts[0] || '';
+    const album = (md && md.album) || parts.find((p, i) => i > 0 && p !== year) || '';
+    let art = '';
+    const img = pb && pb.querySelector('img.image');
+    if (img && img.src && !img.src.startsWith('data:')) art = img.src;
+    if (!art && md && md.artwork && md.artwork.length) art = md.artwork[md.artwork.length - 1].src;
+    return { title, artist, album, year, art };
+  }
+
+  const titleLen = (len) => (len <= 14 ? 's' : len <= 26 ? 'm' : len <= 44 ? 'l' : 'xl');
+
+  function refreshTrack(force) {
+    const t = readTrack();
+    const key = t.title + '|' + t.artist + '|' + t.art;
+    if (!force && key === S.trackKey) return;
+    S.trackKey = key;
+    E.title.textContent = t.title || 'Nothing playing';
+    E.title.dataset.len = titleLen((t.title || '').length);
+    E.artist.textContent = t.artist;
+    E.album.textContent = [t.album, t.year].filter(Boolean).join('  ·  ');
+    E.meta.classList.remove('np-enter');
+    void E.meta.offsetWidth;
+    E.meta.classList.add('np-enter');
+    const big = hiRes(t.art);
+    if (big && big !== S.artUrl) { S.artUrl = big; loadArt(big, t.art); }
+  }
+
+  function crossfade(a, b, url) {
+    const on = a.classList.contains('on') ? a : b;
+    const off = on === a ? b : a;
+    off.src = url;
+    off.classList.add('on');
+    on.classList.remove('on');
+  }
+
+  function loadArt(url, fallback) {
+    const img = new Image();
+    img.onload = () => {
+      if (S.artUrl !== url) return;
+      crossfade(E.artA, E.artB, url);
+      crossfade(E.bgA, E.bgB, url);
+      E.artWrap.classList.remove('np-swap'); void E.artWrap.offsetWidth; E.artWrap.classList.add('np-swap');
+      extractPalette(smallArt(fallback || url));
+    };
+    img.onerror = () => {
+      if (fallback && fallback !== url && S.artUrl === url) { S.artUrl = fallback; loadArt(fallback, null); }
+    };
+    img.src = url;
+  }
+
+  /* ------------------------------------------------------------ dynamic color (Material-style tonal scheme from the cover) */
+  const palCache = new Map();
+  function getBitmap(url) {
+    if (typeof GM_xmlhttpRequest === 'function') {
+      return new Promise((res, rej) => GM_xmlhttpRequest({
+        method: 'GET', url, responseType: 'blob', timeout: 10000,
+        onload: (r) => (r.status < 400 && r.response ? createImageBitmap(r.response).then(res, rej) : rej(new Error('http'))),
+        onerror: rej, ontimeout: rej,
+      }));
+    }
+    return fetch(url, { mode: 'cors' }).then((r) => r.blob()).then((b) => createImageBitmap(b));
+  }
+
+  function extractPalette(url) {
+    if (!url) return;
+    S.palUrl = url;
+    if (palCache.has(url)) { applyScheme(palCache.get(url)); return; }
+    getBitmap(url).then((bmp) => {
+      const p = paletteFrom(bmp);
+      palCache.set(url, p);
+      if (S.palUrl === url) applyScheme(p);
+    }).catch(() => { /* keep previous colors */ });
+  }
+
+  function rgb2hsl(r, g, b) {
+    r /= 255; g /= 255; b /= 255;
+    const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2;
+    if (mx === mn) return [0, 0, l];
+    const d = mx - mn, s = l > 0.5 ? d / (2 - mx - mn) : d / (mx + mn);
+    const hh = mx === r ? (g - b) / d + (g < b ? 6 : 0) : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+    return [hh / 6, s, l];
+  }
+  function hsl2rgb(hh, s, l) {
+    if (s === 0) return [l * 255, l * 255, l * 255];
+    const q = l < 0.5 ? l * (1 + s) : l + s - l * s, p = 2 * l - q;
+    const f = (t) => { t = ((t % 1) + 1) % 1; return t < 1 / 6 ? p + (q - p) * 6 * t : t < 1 / 2 ? q : t < 2 / 3 ? p + (q - p) * (2 / 3 - t) * 6 : p; };
+    return [f(hh + 1 / 3) * 255, f(hh) * 255, f(hh - 1 / 3) * 255];
+  }
+  const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+
+  /* Two passes over a 64x64 copy of the cover:
+     - "accents": vivid hues, found by sorting colorful pixels into 24 hue slices (15° each), so a yellow
+       that covers 8% of a mostly-grey cover still counts. Each slice is ranked by how much of the cover it
+       covers and how colorful it is; up to 5 distinct hues (at least 30° apart) are kept.
+     - "dominant": the most common colors overall (used only when the cover has no real color). */
+  function paletteFrom(bmp) {
+    const N = 64, total = N * N;
+    const c = document.createElement('canvas');
+    c.width = c.height = N;
+    const x = c.getContext('2d', { willReadFrequently: true });
+    x.drawImage(bmp, 0, 0, N, N);
+    const d = x.getImageData(0, 0, N, N).data;
+    const buckets = new Map();
+    const bins = Array.from({ length: 24 }, () => ({ n: 0, r: 0, g: 0, b: 0, c: 0 }));
+    for (let i = 0; i < d.length; i += 4) {
+      const r = d[i], g = d[i + 1], b = d[i + 2];
+      const key = ((r >> 4) << 8) | ((g >> 4) << 4) | (b >> 4);
+      let o = buckets.get(key);
+      if (!o) buckets.set(key, (o = { n: 0, r: 0, g: 0, b: 0 }));
+      o.n++; o.r += r; o.g += g; o.b += b;
+      const [hh, ss, ll] = rgb2hsl(r, g, b);
+      const chroma = ss * (1 - Math.abs(2 * ll - 1));
+      if (chroma >= 0.16 && ll >= 0.15 && ll <= 0.9) {
+        const bin = bins[Math.floor(hh * 24) % 24];
+        bin.n++; bin.r += r; bin.g += g; bin.b += b; bin.c += chroma;
+      }
+    }
+    const accents = [];
+    const cand = bins.map((bn, i) => ({ i, share: bn.n / total, chroma: bn.n ? bn.c / bn.n : 0, rgb: bn.n ? [bn.r / bn.n, bn.g / bn.n, bn.b / bn.n] : null }))
+      .filter((o) => o.share >= 0.004)
+      .map((o) => ({ ...o, score: Math.sqrt(o.share) * (0.35 + o.chroma) }))
+      .sort((p, q) => q.score - p.score);
+    for (const o of cand) {
+      if (accents.every((a) => { const dd = Math.abs(a.i - o.i); return Math.min(dd, 24 - dd) >= 2; })) accents.push(o);
+      if (accents.length === 5) break;
+    }
+    const dom = [...buckets.values()].map((o) => {
+      const rgbv = [o.r / o.n, o.g / o.n, o.b / o.n];
+      const [, ss, ll] = rgb2hsl(...rgbv);
+      return { rgb: rgbv, score: o.n * (0.2 + ss * 1.8) * (ll < 0.1 || ll > 0.93 ? 0.12 : 1) };
+    }).sort((p, q) => q.score - p.score);
+    const dominant = [];
+    for (const cd of dom) {
+      if (dominant.every((p) => dist(p, cd.rgb) > 85)) dominant.push(cd.rgb);
+      if (dominant.length === 3) break;
+    }
+    return { accents: accents.map((o) => ({ rgb: o.rgb, share: o.share })), dominant: dominant.length ? dominant : [[139, 123, 255]] };
+  }
+
+  function tone(c, L) {
+    const [hh, ss] = rgb2hsl(...c);
+    return hsl2rgb(hh, ss < 0.12 ? ss : clamp(ss * 1.15 + 0.1, 0.5, 1), L);
+  }
+
+  // Dark-theme roles, following Material's tone mapping (primary T80, container T30, surfaces T6-T22...)
+  function scheme(cols) {
+    const [h1, s1] = rgb2hsl(...cols[0]);
+    const chroma = s1 < 0.1 ? s1 : clamp(s1, 0.45, 0.9);
+    // tertiary: another cover color if its hue is distinct enough, otherwise a 60° rotation
+    let h3 = (h1 + 1 / 6) % 1, c3 = chroma;
+    for (const c of cols.slice(1)) {
+      const [hh, ss] = rgb2hsl(...c);
+      const dh = Math.min(Math.abs(hh - h1), 1 - Math.abs(hh - h1));
+      if (ss > 0.15 && dh > 0.07) { h3 = hh; c3 = clamp(ss, 0.4, 0.85); break; }
+    }
+    const T = (hh, cc, t) => hsl2rgb(hh, cc, t / 100);
+    const n = chroma * 0.16, nv = chroma * 0.22;
+    return {
+      p: T(h1, chroma, 80), 'on-p': T(h1, chroma, 20), pc: T(h1, chroma * 0.8, 30), 'on-pc': T(h1, chroma, 90),
+      sc: T(h1, chroma * 0.32, 27), 'on-sc': T(h1, chroma * 0.4, 90),
+      t: T(h3, c3, 80), tc: T(h3, c3 * 0.8, 30), 'on-tc': T(h3, c3, 90),
+      s: T(h1, n, 6), s1: T(h1, n, 12), s2: T(h1, n, 17), s3: T(h1, n, 22),
+      'on-s': T(h1, n, 92), 'on-sv': T(h1, nv, 78), out: T(h1, nv, 55), inv: T(h1, n, 90), 'on-inv': T(h1, n, 20),
+      v1: T(h1, chroma, 70), v2: T(h3, c3, 72), v3: T(h1, chroma, 86),
+    };
+  }
+
+  // Five gradient stops for the visualizer, left (bass) to right (treble), most prominent hue first.
+  function vizStops(acc, sc) {
+    if (!acc.length) return [sc.v1, sc.v2, sc.v3, sc.v2, sc.v1];
+    if (acc.length === 1) { const a = acc[0]; return [tone(a, 0.56), tone(a, 0.64), tone(a, 0.74), tone(a, 0.64), tone(a, 0.56)]; }
+    const t = acc.map((a) => tone(a, 0.64));
+    return Array.from({ length: 5 }, (_, k) => t[Math.min(t.length - 1, Math.floor((k * t.length) / 5))]);
+  }
+
+  function applyScheme(pal) {
+    // Like Material's source-color scoring: a vivid hue covering at least 1% of the cover beats a larger grey area.
+    const strong = pal.accents.filter((a) => a.share >= 0.01).map((a) => a.rgb);
+    const sc = scheme(strong.length ? [...strong, ...pal.dominant] : pal.dominant);
+    const css = (c) => `rgb(${c.map(Math.round).join(',')})`;
+    for (const r of ROLES) E.root.style.setProperty('--' + r, css(sc[r]));
+    S.palTarget = vizStops(pal.accents.map((a) => a.rgb), sc);
+    S.prog = { p: sc.p, track: sc.s3 };
+  }
+
+  /* ------------------------------------------------------------ queue */
+  function readQueue() {
+    const items = $$('ytmusic-player-queue-item').filter((x) => !x.closest('#counterpart-renderer'));
+    const sel = items.findIndex((x) => x.hasAttribute('selected'));
+    return (sel >= 0 ? items.slice(sel + 1) : items).slice(0, 14).map((el) => {
+      return { el, title: txt(el, '.song-title'), by: txt(el, '.byline'), dur: txt(el, '.duration'), img: queueThumb(el) };
+    });
+  }
+
+  function queueThumb(el) {
+    const im = el.querySelector('img');
+    if (im && im.src && /^https?:/.test(im.src)) return im.src;
+    try {
+      const d = el.data || (el.__data && el.__data.data);
+      const th = d && d.thumbnail && d.thumbnail.thumbnails;
+      if (th && th.length) return th[th.length - 1].url;
+    } catch (e) { /* ignore */ }
+    return '';
+  }
+
+  function playQueueItem(i) {
+    const it = readQueue()[i];
+    if (!it) return;
+    const target = it.el.querySelector('ytmusic-play-button-renderer .content-wrapper') ||
+      it.el.querySelector('ytmusic-play-button-renderer') || it.el.querySelector('.song-info') || it.el;
+    target.click();
+  }
+
+  function refreshQueue(force) {
+    const q = readQueue();
+    const sig = q.map((x) => x.title + '\u0001' + x.by + '\u0001' + x.img).join('\u0002');
+    if (!force && sig === S.qsig) return;
+    S.qsig = sig;
+    const rows = q.map((it, i) => h('li', { class: 'np-qitem', title: 'Play now', onclick: (e) => { e.stopPropagation(); playQueueItem(i); } },
+      it.img ? h('img', { src: smallArt(it.img), alt: '', loading: 'lazy' }) : h('div', { class: 'np-qph' }),
+      h('div', { class: 'np-qtext' }, h('div', { class: 'np-qt', text: it.title }), h('div', { class: 'np-qb', text: it.by })),
+      h('div', { class: 'np-qd', text: it.dur })));
+    E.qlist.replaceChildren(...(rows.length ? rows : [h('li', { class: 'np-qempty', text: 'Nothing queued' })]));
+  }
+
+  /* ------------------------------------------------------------ audio / analyser */
+  function hookAudio() {
+    const v = video();
+    if (!v || v === S.hookedVideo) { if (S.ctx && S.ctx.state === 'suspended') S.ctx.resume(); return; }
+    try {
+      if (!S.ctx) S.ctx = new (window.AudioContext || window.webkitAudioContext)();
+      const src = S.ctx.createMediaElementSource(v);
+      const an = S.ctx.createAnalyser();
+      an.fftSize = 8192;
+      an.smoothingTimeConstant = 0.72;
+      an.minDecibels = -88;
+      an.maxDecibels = -24;
+      src.connect(S.ctx.destination); // keep sound flowing
+      src.connect(an);
+      S.analyser = an;
+      S.freq = new Uint8Array(an.frequencyBinCount);
+      S.bandsN = 0;
+      S.audioFailed = false;
+      v.addEventListener('play', () => { if (S.ctx.state === 'suspended') S.ctx.resume(); });
+    } catch (e) {
+      S.audioFailed = true;
+      console.warn('[YTM Now Playing] visualizer disabled:', e);
+      setTimeout(() => toast('Visualizer unavailable: another extension (e.g. Musical Spectrum) is already using the audio', 4500), 600);
+    }
+    S.hookedVideo = v;
+    if (S.ctx && S.ctx.state === 'suspended') S.ctx.resume();
+  }
+  ['pointerdown', 'keydown'].forEach((ev) => document.addEventListener(ev, () => {
+    if (S.ctx && S.ctx.state === 'suspended') S.ctx.resume();
+  }, true));
+
+  function ensureBands(n) {
+    if (S.bandsN === n && S.bands) return;
+    const sr = S.ctx.sampleRate, N = S.analyser.fftSize, fmin = 32, fmax = 16000;
+    S.bands = [];
+    for (let i = 0; i < n; i++) {
+      const f0 = fmin * Math.pow(fmax / fmin, i / n), f1 = fmin * Math.pow(fmax / fmin, (i + 1) / n);
+      S.bands.push([(f0 * N) / sr, (f1 * N) / sr]);
+    }
+    S.levels = new Float32Array(n); S.peaks = new Float32Array(n);
+    S.hold = new Float32Array(n); S.vel = new Float32Array(n);
+    S.bandsN = n;
+  }
+  function sample(d, b0, b1) {
+    if (b1 - b0 < 1) {
+      const c = (b0 + b1) / 2, i = Math.floor(c), fr = c - i;
+      return d[i] * (1 - fr) + d[i + 1] * fr;
+    }
+    let m = 0;
+    for (let k = Math.floor(b0), e = Math.ceil(b1); k < e; k++) if (d[k] > m) m = d[k];
+    return m;
+  }
+
+  /* ------------------------------------------------------------ render loop */
+  const fmt = (s) => { s = Math.max(0, Math.floor(s)); const m = Math.floor(s / 60); return m + ':' + String(s % 60).padStart(2, '0'); };
+  const rgb = (c, a) => `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${a})`;
+
+  function frame() {
+    S.raf = requestAnimationFrame(frame);
+    const v = video();
+    let frac = 0;
+    if (v) {
+      if (S.wantAudio && v !== S.hookedVideo) hookAudio();
+      const [c, d] = getTimes();
+      if (d > 0) {
+        frac = c / d;
+        const key = Math.floor(c) + '/' + Math.round(d);
+        if (key !== S.lastSec) { S.lastSec = key; E.cur.textContent = fmt(c); E.dur.textContent = fmt(d); }
+      }
+      if (v.paused !== S.paused) {
+        S.paused = v.paused;
+        setIcon(E.play, v.paused ? 'play' : 'pause');
+        E.root.classList.toggle('np-paused', v.paused);
+      }
+    }
+    for (let i = 0; i < 5; i++) for (let j = 0; j < 3; j++) S.pal[i][j] += (S.palTarget[i][j] - S.pal[i][j]) * 0.04;
+    draw();
+    drawProgress(frac);
+    updateShape();
+  }
+
+  // Slowly rotating "cookie" clip on the cover; the scallops breathe with the bass.
+  function updateShape() {
+    if (prefs.shape !== 'cookie') return;
+    if (!S.paused) S.shapeRot += 0.0012;
+    const kick = Math.max(0, (S.bass - 0.5) / 0.5);
+    E.frame.style.clipPath = toPolygon(blob(12, 0.032 + kick * 0.022, S.shapeRot, 144));
+  }
+
+  // Material 3 Expressive wavy progress indicator.
+  function drawProgress(frac) {
+    const g = E.pg, Wd = E.pcan.width, H = E.pcan.height, dpr = S.dpr;
+    if (!Wd) return;
+    g.clearRect(0, 0, Wd, H);
+    const mid = H / 2, lw = 4 * dpr, gap = 7 * dpr, wl = 34 * dpr;
+    S.waveAmp += ((S.paused ? 0 : 1) - S.waveAmp) * 0.06;
+    if (!S.paused) S.wavePhase += 0.07;
+    const amp = 3.2 * dpr * S.waveAmp;
+    const x = clamp(frac, 0, 1) * Wd;
+    g.lineCap = 'round';
+    g.lineWidth = lw;
+
+    const end = x - gap;
+    if (end > lw / 2) {
+      g.strokeStyle = rgb(S.prog.p, 1);
+      g.beginPath();
+      const start = lw / 2;
+      // fade the wave in over the first wavelength so it grows from the left end
+      for (let px = start; px <= end; px += 1.5 * dpr) {
+        const ramp = Math.min(1, (px - start) / wl);
+        const y = mid + amp * ramp * Math.sin((px / wl) * TAU - S.wavePhase);
+        px === start ? g.moveTo(px, y) : g.lineTo(px, y);
+      }
+      g.stroke();
+    }
+    const rs = x + gap, re = Wd - lw / 2;
+    if (re > rs) {
+      g.strokeStyle = rgb(S.prog.track, 1);
+      g.beginPath(); g.moveTo(rs, mid); g.lineTo(re, mid); g.stroke();
+      g.fillStyle = rgb(S.prog.p, 1);
+      g.beginPath(); g.arc(re, mid, 2 * dpr, 0, TAU); g.fill();
+    }
+    // handle: a tall rounded bar, like the M3 Expressive slider thumb
+    g.fillStyle = rgb(S.prog.p, 1);
+    g.beginPath();
+    const hw = 4 * dpr, hh = 22 * dpr, hx = clamp(x, hw / 2, Wd - hw / 2);
+    if (g.roundRect) g.roundRect(hx - hw / 2, mid - hh / 2, hw, hh, hw / 2); else g.rect(hx - hw / 2, mid - hh / 2, hw, hh);
+    g.fill();
+  }
+
+  function draw() {
+    const g = E.g, Wd = E.canvas.width, H = E.canvas.height;
+    g.clearRect(0, 0, Wd, H);
+    if (!S.analyser || prefs.mode === 'off' || !Wd) { E.artWrap.style.transform = ''; S.bass *= 0.9; return; }
+
+    const d = S.freq;
+    S.analyser.getByteFrequencyData(d);
+    const sr = S.ctx.sampleRate, N = S.analyser.fftSize;
+
+    const b0 = Math.floor((40 * N) / sr), b1 = Math.ceil((130 * N) / sr);
+    let sum = 0;
+    for (let k = b0; k < b1; k++) sum += d[k];
+    S.bass += (sum / ((b1 - b0) * 255) - S.bass) * 0.35;
+    const kick = Math.max(0, (S.bass - 0.55) / 0.45);
+    E.artWrap.style.transform = `scale(${(1 + kick * kick * 0.04).toFixed(4)})`;
+
+    const n = prefs.mode === 'bars' ? clamp(Math.round(E.canvas.clientWidth / 16), 40, 128) : 52;
+    ensureBands(n);
+    for (let i = 0; i < n; i++) {
+      let v = sample(d, S.bands[i][0], S.bands[i][1]) / 255;
+      v = Math.min(1, Math.pow(v, 1.45) * (0.88 + 0.3 * (i / n)));
+      const L = S.levels[i];
+      S.levels[i] = v > L ? L + (v - L) * 0.6 : L - (L - v) * 0.22;
+      if (S.levels[i] >= S.peaks[i]) { S.peaks[i] = S.levels[i]; S.hold[i] = 24; S.vel[i] = 0; }
+      else if (S.hold[i] > 0) S.hold[i]--;
+      else { S.vel[i] += 0.0009; S.peaks[i] = Math.max(0, S.peaks[i] - S.vel[i]); }
+    }
+    if (prefs.mode === 'bars') drawBars(g, Wd, H, n); else drawWave(g, Wd, H, n);
+  }
+
+  // Pill-shaped bars with round "dot" peaks.
+  function drawBars(g, Wd, H, n) {
+    const slot = Wd / n, bw = Math.max(2, slot * 0.6), maxH = H * 0.86, base = H - bw * 0.2;
+    const grad = g.createLinearGradient(0, 0, Wd, 0);
+    for (let k = 0; k < 5; k++) grad.addColorStop(k / 4, rgb(S.pal[k], 1));
+    g.fillStyle = grad;
+    g.beginPath();
+    for (let i = 0; i < n; i++) {
+      const hh = Math.max(S.levels[i] * maxH, bw), x = i * slot + (slot - bw) / 2;
+      if (g.roundRect) g.roundRect(x, base - hh, bw, hh, bw / 2); else g.rect(x, base - hh, bw, hh);
+    }
+    g.fill();
+    g.beginPath();
+    for (let i = 0; i < n; i++) {
+      if (S.peaks[i] < 0.03) continue;
+      const cx = i * slot + slot / 2, cy = base - Math.max(S.peaks[i] * maxH, bw) - bw * 0.95;
+      g.moveTo(cx + bw / 2, cy);
+      g.arc(cx, cy, bw / 2, 0, TAU);
+    }
+    g.fill();
+  }
+
+  function drawWave(g, Wd, H, n) {
+    const dpr = S.dpr, total = n * 2, maxH = H * 0.85;
+    const mirror = (arr, k) => arr[k < n ? n - 1 - k : k - n];
+    const path = (arr, closed) => {
+      g.beginPath();
+      let px = 0, py = H - mirror(arr, 0) * maxH;
+      if (closed) { g.moveTo(0, H); g.lineTo(px, py); } else g.moveTo(px, py);
+      for (let k = 1; k < total; k++) {
+        const x = (k / (total - 1)) * Wd, y = H - mirror(arr, k) * maxH;
+        g.quadraticCurveTo(px, py, (px + x) / 2, (py + y) / 2);
+        px = x; py = y;
+      }
+      g.lineTo(Wd, py);
+      if (closed) { g.lineTo(Wd, H); g.closePath(); }
+    };
+    const grad = (a) => {
+      const gr = g.createLinearGradient(0, 0, Wd, 0);
+      for (let k = 4; k >= 0; k--) gr.addColorStop(0.5 - k * 0.125, rgb(S.pal[k], a));
+      for (let k = 1; k < 5; k++) gr.addColorStop(0.5 + k * 0.125, rgb(S.pal[k], a));
+      return gr;
+    };
+    path(S.peaks, true); g.fillStyle = grad(0.16); g.fill();
+    path(S.levels, true); g.fillStyle = grad(0.5); g.fill();
+    g.lineCap = 'round'; g.lineJoin = 'round';
+    path(S.levels, false); g.strokeStyle = grad(1); g.lineWidth = 4 * dpr; g.stroke();
+  }
+
+  /* ------------------------------------------------------------ keyboard */
+  window.addEventListener('keydown', (e) => {
+    const t = (e.composedPath && e.composedPath()[0]) || e.target;
+    const typing = t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (!S.open) {
+      if (!typing && e.key === '\\') { e.preventDefault(); e.stopImmediatePropagation(); open(); }
+      return;
+    }
+    let handled = true;
+    switch (e.key) {
+      case 'Escape': case '\\': close(); break;
+      case 'f': case 'F': toggleFs(); break;
+      case 'v': case 'V': cycleMode(); break;
+      case 's': case 'S': cycleShape(); break;
+      case 'q': case 'Q': toggleQueue(); break;
+      case ' ': case 'k': case 'K': playPause(); break;
+      case 'ArrowRight': case 'n': case 'N': next(); break;
+      case 'ArrowLeft': case 'p': case 'P': prev(); break;
+      default: handled = false;
+    }
+    if (handled) { e.preventDefault(); e.stopImmediatePropagation(); poke(); }
+  }, true);
+
+  /* ------------------------------------------------------------ launcher button in the player bar */
+  function ensureLauncher() {
+    if (document.getElementById('ytmnp-launch')) return;
+    const anchor = $('ytmusic-player-bar .right-controls-buttons .expand-button') || $('ytmusic-player-bar .expand-button');
+    if (!anchor || !anchor.parentElement) return;
+    const b = h('button', {
+      id: 'ytmnp-launch', title: 'Now Playing screen  ( \\ )', 'aria-label': 'Open Now Playing screen',
+      onclick: (e) => { e.stopPropagation(); e.preventDefault(); open(); },
+    }, icon('screen'));
+    anchor.parentElement.insertBefore(b, anchor);
+  }
+
+  const style = document.createElement('style');
+  style.id = 'ytmnp-style';
+  style.textContent = CSS;
+  (document.head || document.documentElement).append(style);
+  ensureLauncher();
+  setInterval(ensureLauncher, 2000);
+})();
