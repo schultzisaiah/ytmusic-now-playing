@@ -28,7 +28,7 @@ It's a single [Tampermonkey](https://www.tampermonkey.net/) userscript with no b
 - The cover's outline briefly blooms into a flower and twirls back, and the clock and timers roll digit by digit, Apple-style.
 
 **🫧 Material 3 Expressive design**
-- The album art sits in a slowly rotating scalloped **cookie** shape whose edges swell with the bass. Press `S` for **rounded square** or **circle**, and the cover morphs smoothly between shapes.
+- The album art sits in a slowly rotating scalloped **cookie** shape whose scallops smooth out on each beat, as if the art were pushing outward. Press `S` for **rounded square** or **circle**, and the cover morphs smoothly between shapes.
 - The play button morphs between a rounded square (playing) and a pill (paused), and buttons squish with a springy feel when pressed.
 - The **wavy progress bar** ripples while playing and flattens out when paused.
 - Set in Google Sans Flex with its rounded style, plus a floating toolbar and segmented up-next list.
