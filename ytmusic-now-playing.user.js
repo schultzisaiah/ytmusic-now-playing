@@ -7,7 +7,7 @@
 // @downloadURL  https://raw.githubusercontent.com/schultzisaiah/ytmusic-now-playing/main/ytmusic-now-playing.user.js
 // @updateURL    https://raw.githubusercontent.com/schultzisaiah/ytmusic-now-playing/main/ytmusic-now-playing.user.js
 // @license      MIT
-// @version      3.3.0
+// @version      3.3.1
 // @description  A full-screen, album-art-driven "now playing" screen for YouTube Music in a Material 3 Expressive style: dynamic color from the cover, shape-morphing controls, wavy progress, spectrum analyzer and up-next queue. Press \ or click the monitor icon in the player bar.
 // @match        https://music.youtube.com/*
 // @grant        GM_xmlhttpRequest
@@ -283,6 +283,8 @@ ${PROPS}
 #ytmnp .np-qbtn:hover{background:color-mix(in srgb,currentColor 22%,transparent)}
 #ytmnp .np-qbtn:active{border-radius:10px}
 #ytmnp .np-qbtn svg{width:18px;height:18px;fill:currentColor}
+#ytmnp .np-qhandle{background:transparent;cursor:grab;opacity:.75}
+#ytmnp .np-qhandle:hover{opacity:1;background:color-mix(in srgb,currentColor 12%,transparent)}
 #ytmnp.np-idle .np-qact{display:none}
 /* drag to reorder */
 #ytmnp .np-qitem.np-drag{cursor:grab;touch-action:none}
@@ -475,7 +477,7 @@ ${PROPS}
     E.apSwitch = h('button', { class: 'np-switch', role: 'switch', 'aria-checked': 'false', 'aria-label': 'Autoplay',
       onclick: (e) => { e.stopPropagation(); e.preventDefault(); toggleAutoplay(); poke(); } }, h('span', { class: 'np-thumb' }, icon('check')));
     E.upHead = h('div', { class: 'np-qheadrow' }, h('div', { class: 'np-qhead', text: 'Up next' }),
-      h('label', { class: 'np-ap', title: 'Autoplay similar songs when your queue ends (A)' }, h('span', { text: 'Autoplay' }), E.apSwitch));
+      E.apLabel = h('label', { class: 'np-ap' }, h('span', { text: 'Autoplay' }), E.apSwitch));
     E.qscroll = h('div', { class: 'np-qscroll' }, E.prev, E.upHead, E.qlist);
     E.qscroll.addEventListener('scroll', () => {
       if (performance.now() < S.qProg) return;
@@ -1113,14 +1115,20 @@ ${PROPS}
     E.qscroll.scrollTo({ top: queueAnchor(), behavior: smooth ? 'smooth' : 'instant' });
   }
 
-  function qbtn(ic, label, fn) {
+  function qbtn(ic, label, fn, state) {
     const b = h('button', { class: 'np-qbtn', 'aria-label': label, onclick: (e) => { e.stopPropagation(); fn(); } }, icon(ic));
-    setTip(b, { label, place: 'above' });
+    setTip(b, { label, state, place: 'above' });
+    return b;
+  }
+  // Drag handle: a visual cue + tooltip; dragging works from anywhere on the row.
+  function qhandle() {
+    const b = h('span', { class: 'np-qbtn np-qhandle', 'aria-hidden': 'true' }, icon('drag'));
+    setTip(b, { label: 'Drag to reorder', state: 'Or grab the song anywhere and drag it up or down', place: 'above' });
     return b;
   }
   // A queue row; `acts` = quick-action buttons shown in place of the duration on hover.
   function queueRow(it, cls, title, onclick, acts) {
-    const row = h('li', { class: cls.join(' '), title, onclick: (e) => { e.stopPropagation(); onclick(); } },
+    const row = h('li', { class: cls.join(' '), 'aria-label': title, onclick: (e) => { e.stopPropagation(); onclick(); } },
       it.img ? h('img', { src: smallArt(it.img), alt: '', loading: 'lazy' }) : h('div', { class: 'np-qph' }),
       h('div', { class: 'np-qtext' }, h('div', { class: 'np-qt', text: it.title }), h('div', { class: 'np-qb', text: it.by })),
       h('div', { class: 'np-qend' }, h('div', { class: 'np-qd', text: it.dur }), acts && acts.length ? h('div', { class: 'np-qact' }, acts) : null));
@@ -1138,7 +1146,7 @@ ${PROPS}
       const cls = ['np-qitem', 'np-past'];
       if (k === 0) cls.push('np-gfirst');
       if (k === hist.length - 1) cls.push('np-glast');
-      const acts = feat('reorder') ? [qbtn('playNext', 'Play next', () => playNext(it))] : [];
+      const acts = feat('reorder') ? [qbtn('playNext', 'Play next', () => playNext(it), 'Play “' + it.title + '” again right after this song')] : [];
       return queueRow(it, cls, 'Play again', () => { const fresh = readHistory()[k]; if (fresh) clickQueueEl(fresh.el); }, acts);
     }));
     return true;
@@ -1156,6 +1164,10 @@ ${PROPS}
     if (S.dragging) return;
     const ap = autoplayOn();
     E.apSwitch.setAttribute('aria-checked', String(ap));
+    if (E.apLabel._ap !== ap) {
+      E.apLabel._ap = ap;
+      setTip(E.apLabel, { label: 'Autoplay', key: 'A', state: ap ? 'On: similar songs keep playing after your queue ends' : 'Off: music stops when your queue ends' });
+    }
     // keep the view steady: rest on Up next, or (if the user scrolled up into history) keep what they're looking at
     const before = E.upHead.offsetTop, scrolled = E.qscroll.scrollTop;
     const histChanged = renderHistory(force);
@@ -1177,11 +1189,10 @@ ${PROPS}
       if (i === q.length - 1 || (!it.auto && q[i + 1] && q[i + 1].auto)) cls.push('np-glast');
       if (it.auto) cls.push('np-auto');
       const acts = [];
-      if (i > 0 && (it.auto ? feat('menu') : feat('reorder'))) acts.push(qbtn('playNext', 'Play next', () => playNext(it)));
-      if (!it.auto && feat('menu')) acts.push(qbtn('remove', 'Remove from queue', () => removeItem(it, row)));
-      if (!it.auto && feat('reorder')) cls.push('np-drag');
+      if (i > 0 && (it.auto ? feat('menu') : feat('reorder'))) acts.push(qbtn('playNext', 'Play next', () => playNext(it), (it.auto ? 'Add this suggestion to your queue, right after the current song' : 'Move it to right after the current song')));
+      if (!it.auto && feat('menu')) acts.push(qbtn('remove', 'Remove from queue', () => removeItem(it, row), 'Take “' + it.title + '” out of your queue'));
+      if (!it.auto && feat('reorder')) { cls.push('np-drag'); acts.push(qhandle()); }
       const row = queueRow(it, cls, it.auto ? 'Suggested by Autoplay. Play now' : 'Play now. Drag to reorder', () => playQueueItem(i), acts);
-      if (!it.auto && feat('reorder')) row.title = 'Click to play now, drag to reorder';
       row.style.setProperty('--i', String(i));
       out.push(row);
     });
@@ -1275,7 +1286,7 @@ ${PROPS}
      the list auto-scrolls near its edges, and the drop is handed to YT Music as above. */
   function onRowPointerDown(e) {
     const row = e.target.closest('.np-qitem.np-drag');
-    if (!row || e.button !== 0 || e.target.closest('.np-qbtn')) return;
+    if (!row || e.button !== 0 || (e.target.closest('.np-qbtn') && !e.target.closest('.np-qhandle'))) return;
     const rows = [...E.qlist.querySelectorAll('.np-qitem.np-drag')];
     const d = { row, rows, from: rows.indexOf(row), to: rows.indexOf(row), y0: e.clientY, s0: E.qscroll.scrollTop, y: e.clientY, active: false, id: e.pointerId };
     const move = (ev) => {
