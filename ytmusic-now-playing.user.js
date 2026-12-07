@@ -7,7 +7,7 @@
 // @downloadURL  https://raw.githubusercontent.com/schultzisaiah/ytmusic-now-playing/main/ytmusic-now-playing.user.js
 // @updateURL    https://raw.githubusercontent.com/schultzisaiah/ytmusic-now-playing/main/ytmusic-now-playing.user.js
 // @license      MIT
-// @version      3.6.2
+// @version      3.6.3
 // @description  A full-screen, album-art-driven "now playing" screen for YouTube Music in a Material 3 Expressive style: dynamic color from the cover, shape-morphing controls, wavy progress, spectrum analyzer and up-next queue. Press \ or click the monitor icon in the player bar.
 // @match        https://music.youtube.com/*
 // @grant        GM_xmlhttpRequest
@@ -385,8 +385,11 @@ ${PROPS}
 @keyframes ytmnp-soft-out{to{opacity:0;transform:translateY(-14px);filter:blur(6px)}}
 
 /* background: new cover sweeps outward from the album art */
-#ytmnp .np-bg img.np-reveal{opacity:1;transition:none;animation:ytmnp-reveal 1.8s cubic-bezier(.25,.8,.25,1) both}
-@keyframes ytmnp-reveal{from{clip-path:circle(0% at var(--ox,30%) var(--oy,50%))}to{clip-path:circle(150% at var(--ox,30%) var(--oy,50%))}}
+@property --sweep{syntax:'<percentage>';inherits:false;initial-value:0%}
+#ytmnp .np-bg img.np-reveal{opacity:1;transition:none;animation:ytmnp-reveal 2.2s cubic-bezier(.35,.55,.3,1) both;
+  -webkit-mask-image:radial-gradient(circle farthest-corner at var(--ox,30%) var(--oy,50%),#000 calc(var(--sweep) - 30%),transparent var(--sweep));
+  mask-image:radial-gradient(circle farthest-corner at var(--ox,30%) var(--oy,50%),#000 calc(var(--sweep) - 30%),transparent var(--sweep))}
+@keyframes ytmnp-reveal{from{--sweep:0%}to{--sweep:135%}}
 
 /* numbers: each changed digit rolls in (Apple-style) */
 #ytmnp .np-roll{display:inline-flex;font-variant-numeric:tabular-nums}
@@ -868,7 +871,10 @@ ${PROPS}
       // letters leave first, then the new title springs in; the cover shape does a little twirl meanwhile
       for (const el of [E.title, E.artist, E.album]) { el.classList.remove('np-in'); el.classList.add('np-out'); }
       S.textT = setTimeout(() => setTrackText(t), 460);
-      S.burstT0 = performance.now(); S.burstRot = S.shapeRot;
+      // the spin/bloom starts with the background sweep when a new cover loads; if the cover stays the same
+      // (same album), or the image is slow, it starts right away / after 600 ms at the latest
+      clearTimeout(S.burstWait);
+      if (hiRes(t.art) && hiRes(t.art) !== S.artUrl) S.burstWait = setTimeout(startBurst, 600); else startBurst();
     } else setTrackText(t);
     const big = hiRes(t.art);
     if (big && big !== S.artUrl) { S.artUrl = big; loadArt(big, t.art); }
@@ -882,7 +888,12 @@ ${PROPS}
     on.classList.remove('on');
   }
 
-  // The new cover spreads across the background in a widening circle centred on the album art.
+  function startBurst() {
+    S.burstWait = 0;
+    if (performance.now() - S.burstT0 < 1700) return; // already running
+    S.burstT0 = performance.now(); S.burstRot = S.shapeRot;
+  }
+  // The new cover spreads across the background in a widening, soft-edged circle centred on the album art.
   function sweepBg(url) {
     const incoming = E.bgA.classList.contains('on') ? E.bgB : E.bgA;
     const outgoing = incoming === E.bgA ? E.bgB : E.bgA;
@@ -895,7 +906,7 @@ ${PROPS}
     incoming.classList.remove('np-reveal'); void incoming.offsetWidth;
     incoming.classList.add('on', 'np-reveal');
     clearTimeout(S.sweepT);
-    S.sweepT = setTimeout(() => { outgoing.classList.remove('on'); incoming.classList.remove('np-reveal'); }, 1900);
+    S.sweepT = setTimeout(() => { outgoing.classList.remove('on'); incoming.classList.remove('np-reveal'); }, 2300);
   }
 
   function loadArt(url, fallback) {
@@ -904,7 +915,7 @@ ${PROPS}
       if (S.artUrl !== url) return;
       const first = !E.artA.classList.contains('on') && !E.artB.classList.contains('on');
       crossfade(E.artA, E.artB, url);
-      if (first || !S.open) crossfade(E.bgA, E.bgB, url); else sweepBg(url);
+      if (first || !S.open) crossfade(E.bgA, E.bgB, url); else { sweepBg(url); if (S.burstWait) { clearTimeout(S.burstWait); S.burstWait = 0; startBurst(); } }
       E.artWrap.classList.remove('np-swap'); void E.artWrap.offsetWidth; E.artWrap.classList.add('np-swap');
       extractPalette(smallArt(fallback || url));
     };
@@ -1662,11 +1673,12 @@ ${PROPS}
     const mix = easeOutBack(mt);
     const bt = (now - S.burstT0) / 1400;
     const burst = bt >= 0 && bt < 1 ? Math.pow(Math.sin(Math.PI * bt), 2) : 0;
-    // Track change: the cut-out makes a half turn over 1.7 s with a strong (quintic) ease in and out:
-    // a very gentle start, a quick middle and a long soft landing.
+    // Track change: the cut-out makes a half turn over 1.7 s. It gets going within the first third (quadratic
+    // ease-in) and then coasts to a long, soft stop (quartic ease-out); speed is continuous where they meet.
     // Every shape (12 scallops, 8 petals, rounded square) maps onto itself after 180°, so it lands seamlessly.
     const sp = (now - S.burstT0) / 1700;
-    const spin = sp >= 0 && sp < 1 ? Math.PI * (sp < 0.5 ? 16 * Math.pow(sp, 5) : 1 - Math.pow(-2 * sp + 2, 5) / 2) : 0;
+    const ease = (x) => (x < 1 / 3 ? 4.5 * x * x : 1 - 0.5 * Math.pow(1 - (x - 1 / 3) * 1.5, 4));
+    const spin = sp >= 0 && sp < 1 ? Math.PI * ease(sp) : 0;
     const animating = mt < 1 || burst > 0 || spin > 0 || prefs.shape === 'cookie';
     if (!animating && S.shapeStatic === prefs.shape) return;
     S.shapeStatic = animating ? '' : prefs.shape;
