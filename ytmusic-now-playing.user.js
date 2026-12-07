@@ -7,7 +7,7 @@
 // @downloadURL  https://raw.githubusercontent.com/schultzisaiah/ytmusic-now-playing/main/ytmusic-now-playing.user.js
 // @updateURL    https://raw.githubusercontent.com/schultzisaiah/ytmusic-now-playing/main/ytmusic-now-playing.user.js
 // @license      MIT
-// @version      2.5.0
+// @version      2.6.0
 // @description  A full-screen, album-art-driven "now playing" screen for YouTube Music in a Material 3 Expressive style: dynamic color from the cover, shape-morphing controls, wavy progress, spectrum analyzer and up-next queue. Press \ or click the monitor icon in the player bar.
 // @match        https://music.youtube.com/*
 // @grant        GM_xmlhttpRequest
@@ -241,7 +241,7 @@ ${PROPS}
   -webkit-mask-image:linear-gradient(#000 70%,transparent);mask-image:linear-gradient(#000 70%,transparent)}
 #ytmnp .np-qitem{flex:0 0 auto;display:grid;grid-template-columns:52px 1fr auto;gap:14px;align-items:center;padding:10px 16px 10px 10px;
   border-radius:6px;cursor:pointer;background:color-mix(in srgb,var(--s1) 78%,transparent);
-  transition:border-radius .5s var(--spring),background-color .25s ease}
+  transition:border-radius .5s var(--spring),background-color 1s ease,opacity 1.2s ease,padding .9s var(--spring-soft)}
 #ytmnp .np-qitem.np-gfirst{border-top-left-radius:26px;border-top-right-radius:26px}
 #ytmnp .np-qitem.np-glast{border-bottom-left-radius:26px;border-bottom-right-radius:26px}
 #ytmnp .np-qitem.np-next{background:var(--sc);color:var(--on-sc)}
@@ -257,6 +257,22 @@ ${PROPS}
 #ytmnp .np-qitem.np-next .np-qb{color:inherit;opacity:.8}
 #ytmnp .np-qd{font-size:13px;font-weight:500;color:var(--on-sv);font-variant-numeric:tabular-nums}
 #ytmnp .np-qitem.np-next .np-qd{color:inherit;opacity:.8}
+/* ---- ambient ("screen saver") state of Up next, shown while idle; any mouse movement restores the full list */
+#ytmnp .np-qhead,#ytmnp .np-ap,#ytmnp .np-qd,#ytmnp .np-qdiv small,#ytmnp .np-qdiv span,#ytmnp .np-qempty,#ytmnp .np-qitem img,#ytmnp .np-qph{
+  transition:opacity 1.2s ease,transform .9s var(--spring-soft),background-color 1s ease,border-radius .5s var(--spring),width .9s var(--spring-soft),height .9s var(--spring-soft)}
+#ytmnp .np-qhead{transform-origin:left center}
+#ytmnp.np-idle .np-qhead{opacity:.55;transform:scale(.82)}
+#ytmnp.np-idle .np-ap{opacity:0;transform:translateX(12px) scale(.9);pointer-events:none}
+#ytmnp.np-idle .np-qitem{background:transparent;padding-top:6px;padding-bottom:6px;
+  opacity:clamp(0,calc(.86 - var(--i,0) * .15),1)}
+#ytmnp.np-idle .np-qitem.np-next{background:color-mix(in srgb,var(--sc) 45%,transparent);opacity:1}
+#ytmnp.np-idle .np-qitem.np-auto:not(.np-next) .np-qtext,#ytmnp.np-idle .np-qitem.np-auto:not(.np-next) img{opacity:1}
+#ytmnp.np-idle .np-qitem:not(.np-next) img,#ytmnp.np-idle .np-qitem:not(.np-next) .np-qph{width:40px;height:40px;border-radius:20px}
+#ytmnp.np-idle .np-qitem .np-qd{opacity:0}
+#ytmnp.np-idle .np-qdiv{opacity:clamp(0,calc(.8 - var(--i,0) * .15),1)}
+#ytmnp.np-idle .np-qdiv span,#ytmnp.np-idle .np-qdiv small{opacity:0}
+#ytmnp.np-idle .np-qempty{opacity:0}
+#ytmnp .np-qdiv{transition:opacity 1.2s ease}
 #ytmnp .np-qempty{flex:0 0 auto;line-height:1.4;padding:14px 18px;border-radius:26px;color:var(--on-sv);font-size:15px;background:color-mix(in srgb,var(--s1) 78%,transparent)}
 
 /* ---- snackbar */
@@ -267,7 +283,7 @@ ${PROPS}
 
 /* ---- track-change entrance */
 @keyframes ytmnp-in{from{opacity:0;transform:translateY(26px)}to{opacity:1;transform:none}}
-#ytmnp .np-meta.np-enter>*{animation:ytmnp-in .9s var(--spring) both}
+#ytmnp .np-meta.np-enter>*{animation:ytmnp-in .9s var(--spring) backwards}
 #ytmnp .np-meta.np-enter>:nth-child(2){animation-delay:.04s}
 #ytmnp .np-meta.np-enter>:nth-child(3){animation-delay:.08s}
 #ytmnp .np-meta.np-enter>:nth-child(4){animation-delay:.12s}
@@ -802,16 +818,22 @@ ${PROPS}
     const out = [];
     q.forEach((it, i) => {
       const startsAuto = it.auto && (i === 0 || !q[i - 1].auto);
-      if (startsAuto) out.push(h('li', { class: 'np-qdiv' }, icon('sparkle'), h('span', { text: 'Autoplay' }), h('small', { text: 'suggested' })));
+      if (startsAuto) {
+        const dv = h('li', { class: 'np-qdiv' }, icon('sparkle'), h('span', { text: 'Autoplay' }), h('small', { text: 'suggested' }));
+        dv.style.setProperty('--i', String(i));
+        out.push(dv);
+      }
       const cls = ['np-qitem'];
       if (i === 0) cls.push('np-next');
       if (i === 0 || startsAuto) cls.push('np-gfirst');
       if (i === q.length - 1 || (!it.auto && q[i + 1] && q[i + 1].auto)) cls.push('np-glast');
       if (it.auto) cls.push('np-auto');
-      out.push(h('li', { class: cls.join(' '), title: it.auto ? 'Suggested by Autoplay. Play now' : 'Play now', onclick: (e) => { e.stopPropagation(); playQueueItem(i); } },
+      const row = h('li', { class: cls.join(' '), title: it.auto ? 'Suggested by Autoplay. Play now' : 'Play now', onclick: (e) => { e.stopPropagation(); playQueueItem(i); } },
         it.img ? h('img', { src: smallArt(it.img), alt: '', loading: 'lazy' }) : h('div', { class: 'np-qph' }),
         h('div', { class: 'np-qtext' }, h('div', { class: 'np-qt', text: it.title }), h('div', { class: 'np-qb', text: it.by })),
-        h('div', { class: 'np-qd', text: it.dur })));
+        h('div', { class: 'np-qd', text: it.dur }));
+      row.style.setProperty('--i', String(i));
+      out.push(row);
     });
     if (!q.length) out.push(h('li', { class: 'np-qempty', text: ap ? 'Nothing queued' : 'End of your queue. Turn on Autoplay to keep the music going.' }));
     else if (!ap) out.push(h('li', { class: 'np-qempty', text: 'End of your queue. Autoplay is off.' }));

@@ -30,7 +30,7 @@ It's a single [Tampermonkey](https://www.tampermonkey.net/) userscript with no b
 
 **🖥️ Made for a second screen**
 - The layout adapts to the screen shape: side by side on 16:9, stacked on 4:3 (iPad), and the queue moves to the bottom in portrait.
-- Controls and the cursor fade out after 3 seconds without mouse movement, leaving a clean ambient view.
+- After 3 seconds without mouse movement, the screen relaxes into an **ambient mode**. Controls, toolbar and cursor fade away, and the up-next list loses its cards and fades down the list. Move the mouse and everything is interactive again.
 - One-click fullscreen, a large clock, and a wake lock that stops the display from sleeping while the screen is open.
 
 **🎵 Up next**
