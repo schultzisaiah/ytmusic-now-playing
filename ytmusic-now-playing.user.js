@@ -7,7 +7,7 @@
 // @downloadURL  https://raw.githubusercontent.com/schultzisaiah/ytmusic-now-playing/main/ytmusic-now-playing.user.js
 // @updateURL    https://raw.githubusercontent.com/schultzisaiah/ytmusic-now-playing/main/ytmusic-now-playing.user.js
 // @license      MIT
-// @version      3.7.1
+// @version      3.7.2
 // @description  A full-screen, album-art-driven "now playing" screen for YouTube Music in a Material 3 Expressive style: dynamic color from the cover, shape-morphing controls, wavy progress, spectrum analyzer and up-next queue. Press \ or click the monitor icon in the player bar.
 // @match        https://music.youtube.com/*
 // @grant        GM_xmlhttpRequest
@@ -198,19 +198,19 @@ ${PROPS}
   transition:border-radius .55s var(--spring),width .55s var(--spring),background-color .25s ease,color .25s ease}
 #ytmnp .np-btn svg{fill:currentColor}
 #ytmnp .np-controls{--b:clamp(46px,9cqh,72px);display:flex;align-items:center;justify-content:center;gap:8px;width:min(100%,640px);margin-top:1cqh;transition:opacity .6s ease}
-#ytmnp .np-controls .np-btn{height:var(--b);width:var(--b);border-radius:calc(var(--b)/2);background:var(--sc);color:var(--on-sc)}
+#ytmnp .np-controls .np-btn{height:var(--b);width:var(--b);border-radius:calc(var(--b)/2);background:transparent;color:var(--on-s)}
 #ytmnp .np-controls .np-btn svg{width:calc(var(--b)*.42);height:calc(var(--b)*.42)}
-#ytmnp .np-controls .np-btn:hover{background:color-mix(in srgb,var(--sc),var(--on-sc) 10%)}
+#ytmnp .np-controls .np-btn:hover{background:color-mix(in srgb,var(--on-s) 10%,transparent)}
 #ytmnp .np-controls .np-btn:active{width:calc(var(--b)*1.2);border-radius:calc(var(--b)*.25)}
 #ytmnp .np-controls .np-rt[hidden]{display:none}
 #ytmnp .np-controls .np-dis{margin-right:calc(var(--b)*.32)}
 #ytmnp .np-controls .np-like{margin-left:calc(var(--b)*.32)}
-#ytmnp .np-controls .np-btn.np-rt{width:calc(var(--b)*.78);height:calc(var(--b)*.78);border-radius:calc(var(--b)*.39);background:transparent;
-  color:var(--on-sv);box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--on-sv) 35%,transparent)}
-#ytmnp .np-controls .np-btn.np-rt svg{width:calc(var(--b)*.34);height:calc(var(--b)*.34)}
-#ytmnp .np-controls .np-btn.np-rt:hover{background:color-mix(in srgb,var(--on-s) 10%,transparent)}
-#ytmnp .np-controls .np-btn.np-rt:active{width:calc(var(--b)*.92);border-radius:calc(var(--b)*.2)}
-#ytmnp .np-controls .np-btn.np-rt.np-on{background:var(--tc);color:var(--on-tc);box-shadow:none;border-radius:calc(var(--b)*.24)}
+#ytmnp .np-controls .np-btn.np-rt{width:calc(var(--b)*.6);height:calc(var(--b)*.6);border-radius:calc(var(--b)*.3);background:transparent;
+  color:var(--on-sv);opacity:.7;transition:border-radius .55s var(--spring),width .55s var(--spring),background-color .25s ease,color .25s ease,opacity .25s ease}
+#ytmnp .np-controls .np-btn.np-rt svg{width:calc(var(--b)*.3);height:calc(var(--b)*.3)}
+#ytmnp .np-controls .np-btn.np-rt:hover{opacity:1;background:color-mix(in srgb,var(--on-s) 10%,transparent)}
+#ytmnp .np-controls .np-btn.np-rt:active{width:calc(var(--b)*.74);border-radius:calc(var(--b)*.16)}
+#ytmnp .np-controls .np-btn.np-rt.np-on{color:var(--t);opacity:1}
 #ytmnp .np-controls .np-btn.np-rt.np-pop svg{animation:ytmnp-thumb .7s var(--spring)}
 #ytmnp .np-controls .np-btn.np-rt.np-pop.np-dis svg{animation-name:ytmnp-thumb-down}
 @keyframes ytmnp-thumb{0%{transform:scale(.6) rotate(-18deg)}60%{transform:scale(1.25) rotate(-10deg)}100%{transform:none}}
