@@ -7,7 +7,7 @@
 // @downloadURL  https://raw.githubusercontent.com/schultzisaiah/ytmusic-now-playing/main/ytmusic-now-playing.user.js
 // @updateURL    https://raw.githubusercontent.com/schultzisaiah/ytmusic-now-playing/main/ytmusic-now-playing.user.js
 // @license      MIT
-// @version      3.0.0
+// @version      3.1.0
 // @description  A full-screen, album-art-driven "now playing" screen for YouTube Music in a Material 3 Expressive style: dynamic color from the cover, shape-morphing controls, wavy progress, spectrum analyzer and up-next queue. Press \ or click the monitor icon in the player bar.
 // @match        https://music.youtube.com/*
 // @grant        GM_xmlhttpRequest
@@ -69,6 +69,7 @@
     queue: 'M15 6H3v2h12V6zm0 4H3v2h12v-2zM3 16h8v-2H3v2zM17 6v8.18c-.31-.11-.65-.18-1-.18-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3V8h3V6h-5z',
     viz: 'M10 20h4V4h-4v16zm-6 0h4v-8H4v8zM16 9v11h4V9h-4z',
     shape: 'M12 2l-5.5 9h11L12 2zm5.5 11a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9zM3 13.5h8v8H3v-8z',
+    history: 'M13 3a9 9 0 0 0-9 9H1l3.89 3.89.07.14L9 12H6c0-3.87 3.13-7 7-7s7 3.13 7 7-3.13 7-7 7c-1.93 0-3.68-.79-4.94-2.06l-1.42 1.42A8.954 8.954 0 0 0 13 21a9 9 0 0 0 0-18zm-1 5v5l4.28 2.54.72-1.21-3.5-2.08V8H12z',
     timer: 'M6 2v6h.01L6 8.01 10 12l-4 4 .01.01H6V22h12v-5.99h-.01L18 16l-4-4 4-3.99-.01-.01H18V2H6zm10 14.5V20H8v-3.5l4-4 4 4zm-4-5-4-4V4h8v3.5l-4 4z',
     check: 'M9 16.17 4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z',
     sparkle: 'M19 9l1.25-2.75L23 5l-2.75-1.25L19 1l-1.25 2.75L15 5l2.75 1.25L19 9zm-7.5.5L9 4 6.5 9.5 1 12l5.5 2.5L9 20l2.5-5.5L17 12l-5.5-2.5zM19 15l-1.25 2.75L15 19l2.75 1.25L19 23l1.25-2.75L23 19l-2.75-1.25L19 15z',
@@ -236,8 +237,19 @@ ${PROPS}
 #ytmnp .np-qdiv small{font-size:12px;font-weight:500;color:var(--on-sv)}
 #ytmnp .np-qdiv::after{content:"";flex:1 1 auto;height:2px;border-radius:1px;margin-left:4px;background:color-mix(in srgb,var(--t) 40%,transparent)}
 #ytmnp .np-qitem.np-auto:not(.np-next) .np-qtext,#ytmnp .np-qitem.np-auto:not(.np-next) img{opacity:.75}
-#ytmnp .np-qlist{list-style:none;margin:0;padding:0;overflow:hidden;flex:1 1 auto;display:flex;flex-direction:column;gap:3px;
-  -webkit-mask-image:linear-gradient(#000 70%,transparent);mask-image:linear-gradient(#000 70%,transparent)}
+/* one scroller holds "Previously played" (above) and "Up next"; it rests on Up next with a sliver of history peeking */
+#ytmnp .np-qscroll{position:relative;flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none;
+  display:flex;flex-direction:column;gap:14px;padding-bottom:40vh;
+  -webkit-mask-image:linear-gradient(transparent,#000 18px,#000 70%,transparent);mask-image:linear-gradient(transparent,#000 18px,#000 70%,transparent)}
+#ytmnp .np-qscroll::-webkit-scrollbar{display:none}
+#ytmnp .np-qlist,#ytmnp .np-plist{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:3px}
+#ytmnp .np-prev{display:flex;flex-direction:column;gap:10px;transition:opacity 1.2s ease}
+#ytmnp .np-prev[hidden]{display:none}
+#ytmnp .np-phead{font-size:15px;font-weight:650;color:var(--on-sv);padding:0 8px;display:flex;align-items:center;gap:8px}
+#ytmnp .np-phead svg{width:18px;height:18px;fill:currentColor}
+#ytmnp .np-qitem.np-past .np-qtext,#ytmnp .np-qitem.np-past img,#ytmnp .np-qitem.np-past .np-qph{opacity:.62}
+#ytmnp .np-qitem.np-past:hover .np-qtext,#ytmnp .np-qitem.np-past:hover img{opacity:1}
+#ytmnp.np-idle .np-prev{opacity:0;pointer-events:none}
 #ytmnp .np-qitem{flex:0 0 auto;display:grid;grid-template-columns:52px 1fr auto;gap:14px;align-items:center;padding:10px 16px 10px 10px;
   border-radius:6px;cursor:pointer;background:color-mix(in srgb,var(--s1) 78%,transparent);
   transition:border-radius .5s var(--spring),background-color 1s ease,opacity 1.2s ease,padding .9s var(--spring-soft)}
@@ -262,11 +274,11 @@ ${PROPS}
 #ytmnp .np-qhead{transform-origin:left center}
 #ytmnp.np-idle .np-qhead{opacity:.55;transform:scale(.82)}
 #ytmnp.np-idle .np-ap{opacity:0;transform:translateX(12px) scale(.9);pointer-events:none}
-#ytmnp.np-idle .np-qitem{background:transparent;padding-top:6px;padding-bottom:6px;
+#ytmnp.np-idle .np-qitem:not(.np-past){background:transparent;padding-top:6px;padding-bottom:6px;
   opacity:clamp(0,calc(.86 - var(--i,0) * .15),1)}
 #ytmnp.np-idle .np-qitem.np-next{background:color-mix(in srgb,var(--sc) 45%,transparent);opacity:1}
 #ytmnp.np-idle .np-qitem.np-auto:not(.np-next) .np-qtext,#ytmnp.np-idle .np-qitem.np-auto:not(.np-next) img{opacity:1}
-#ytmnp.np-idle .np-qitem:not(.np-next) img,#ytmnp.np-idle .np-qitem:not(.np-next) .np-qph{width:40px;height:40px;border-radius:20px}
+#ytmnp.np-idle .np-qitem:not(.np-next):not(.np-past) img,#ytmnp.np-idle .np-qitem:not(.np-next):not(.np-past) .np-qph{width:40px;height:40px;border-radius:20px}
 #ytmnp.np-idle .np-qitem .np-qd{opacity:0}
 #ytmnp.np-idle .np-qdiv{opacity:clamp(0,calc(.8 - var(--i,0) * .15),1)}
 #ytmnp.np-idle .np-qdiv span,#ytmnp.np-idle .np-qdiv small{opacity:0}
@@ -343,7 +355,7 @@ ${PROPS}
 @media (max-aspect-ratio:4/5){
   #ytmnp.np-with-queue .np-stage{padding:9vh 6vw 34vh}
   #ytmnp .np-queue{display:flex;top:auto;left:0;right:0;bottom:3vh;width:auto;height:30vh;padding:0 8vw}
-  #ytmnp .np-qlist{-webkit-mask-image:linear-gradient(#000 60%,transparent);mask-image:linear-gradient(#000 60%,transparent)}
+  #ytmnp .np-qscroll{-webkit-mask-image:linear-gradient(transparent,#000 18px,#000 60%,transparent);mask-image:linear-gradient(transparent,#000 18px,#000 60%,transparent)}
 }
 
 #ytmnp-launch{appearance:none;background:none;border:0;width:40px;height:40px;margin:0 4px;border-radius:50%;padding:0;
@@ -362,7 +374,7 @@ ${PROPS}
     pal: DEFAULT_VIZ.map((c) => c.slice()), palTarget: DEFAULT_VIZ.map((c) => c.slice()),
     prog: { p: [208, 188, 255], track: [54, 52, 59] },
     shapeRot: 0, waveAmp: 0, wavePhase: 0, cookieAmp: 0.032, shapeFrom: null, shapeT0: 0, shapeStatic: '',
-    burstT0: -1e9, burstRot: 0, lastC: 0, lastD: 0, nextHook: 0, hooking: false, textT: 0,
+    qBrowsing: false, qProg: 0, hsig: '', burstT0: -1e9, burstRot: 0, lastC: 0, lastD: 0, nextHook: 0, hooking: false, textT: 0,
   };
   const E = {};
   const video = () => $('video');
@@ -392,8 +404,17 @@ ${PROPS}
       h('div', { class: 'np-controls' }, btn('prev', 'Previous (←)', prev), E.play, btn('next', 'Next (→)', next)));
 
     E.qlist = h('ol', { class: 'np-qlist' });
+    E.plist = h('ol', { class: 'np-plist' });
+    E.prev = h('div', { class: 'np-prev', hidden: '' }, h('div', { class: 'np-phead' }, icon('history'), h('span', { text: 'Previously played' })), E.plist);
     E.apSwitch = h('button', { class: 'np-switch', role: 'switch', 'aria-checked': 'false', 'aria-label': 'Autoplay',
       onclick: (e) => { e.stopPropagation(); e.preventDefault(); toggleAutoplay(); poke(); } }, h('span', { class: 'np-thumb' }, icon('check')));
+    E.upHead = h('div', { class: 'np-qheadrow' }, h('div', { class: 'np-qhead', text: 'Up next' }),
+      h('label', { class: 'np-ap', title: 'Autoplay similar songs when your queue ends (A)' }, h('span', { text: 'Autoplay' }), E.apSwitch));
+    E.qscroll = h('div', { class: 'np-qscroll' }, E.prev, E.upHead, E.qlist);
+    E.qscroll.addEventListener('scroll', () => {
+      if (performance.now() < S.qProg) return;
+      S.qBrowsing = E.qscroll.scrollTop < queueAnchor() - 4;
+    }, { passive: true });
     E.clockRoll = rollEl();
     E.clock = h('div', { class: 'np-clock' }, E.clockRoll);
     E.autoBtn = btn('timer', 'Auto-open', toggleAutoOpen);
@@ -414,10 +435,7 @@ ${PROPS}
       E.ripA, E.ripB,
       E.canvas,
       h('div', { class: 'np-stage' }, h('div', { class: 'np-center' }, E.artWrap, E.meta)),
-      h('aside', { class: 'np-queue' },
-        h('div', { class: 'np-qheadrow' }, h('div', { class: 'np-qhead', text: 'Up next' }),
-          h('label', { class: 'np-ap', title: 'Autoplay similar songs when your queue ends (A)' }, h('span', { text: 'Autoplay' }), E.apSwitch)),
-        E.qlist),
+      h('aside', { class: 'np-queue' }, E.qscroll),
       h('div', { class: 'np-top' }, E.clock,
         h('div', { class: 'np-toolbar' }, E.modeBtn, E.shapeBtn, E.queueBtn, E.autoBtn, E.fsBtn, btn('close', 'Close (Esc)', close))),
       E.toast);
@@ -477,6 +495,7 @@ ${PROPS}
     hookAudio();
     refreshTrack(true);
     refreshQueue(true);
+    requestAnimationFrame(() => anchorQueue(false));
     tickClock();
     S.timers.push(setInterval(() => refreshTrack(false), 250));
     S.timers.push(setInterval(() => refreshQueue(false), 800));
@@ -504,7 +523,11 @@ ${PROPS}
     if (!S.open) return;
     E.root.classList.remove('np-idle');
     clearTimeout(S.idleT);
-    S.idleT = setTimeout(() => E.root.classList.add('np-idle'), prefs.idleMs);
+    S.idleT = setTimeout(() => {
+      E.root.classList.add('np-idle');
+      anchorQueue(true);
+      setTimeout(() => { if (E.root.classList.contains('np-idle') && !S.qBrowsing) anchorQueue(true); }, 1300); // after rows finish resizing
+    }, prefs.idleMs);
   }
 
   function toast(msg, ms = 1800) {
@@ -940,6 +963,50 @@ ${PROPS}
     return '';
   }
 
+  // Tracks before the current one (most recent last), i.e. what's been played in this queue.
+  function readHistory() {
+    const items = $$('ytmusic-player-queue-item').filter((x) => !x.closest('#counterpart-renderer'));
+    const sel = items.findIndex((x) => x.hasAttribute('selected'));
+    if (sel <= 0) return [];
+    return items.slice(Math.max(0, sel - 30), sel).map((el) => ({
+      el, auto: !!el.closest('#automix-contents'), title: txt(el, '.song-title'), by: txt(el, '.byline'), dur: txt(el, '.duration'), img: queueThumb(el),
+    }));
+  }
+  function clickQueueEl(el) {
+    (el.querySelector('ytmusic-play-button-renderer .content-wrapper') || el.querySelector('ytmusic-play-button-renderer') ||
+      el.querySelector('.song-info') || el).click();
+  }
+
+  // Scroll position at which "Up next" sits at the top, with ~30 px of the last played track peeking above it.
+  function queueAnchor() { return E.prev.hidden ? 0 : Math.max(0, E.upHead.offsetTop - 30); }
+  function anchorQueue(smooth) {
+    S.qBrowsing = false;
+    S.qProg = performance.now() + (smooth ? 900 : 50);
+    E.qscroll.scrollTo({ top: queueAnchor(), behavior: smooth ? 'smooth' : 'instant' });
+  }
+
+  function queueRow(it, cls, title, onclick) {
+    return h('li', { class: cls.join(' '), title, onclick: (e) => { e.stopPropagation(); onclick(); } },
+      it.img ? h('img', { src: smallArt(it.img), alt: '', loading: 'lazy' }) : h('div', { class: 'np-qph' }),
+      h('div', { class: 'np-qtext' }, h('div', { class: 'np-qt', text: it.title }), h('div', { class: 'np-qb', text: it.by })),
+      h('div', { class: 'np-qd', text: it.dur }));
+  }
+
+  function renderHistory(force) {
+    const hist = readHistory();
+    const sig = hist.map((x) => x.title + '\u0001' + x.by + '\u0001' + x.img).join('\u0002');
+    if (!force && sig === S.hsig) return false;
+    S.hsig = sig;
+    E.prev.hidden = !hist.length;
+    E.plist.replaceChildren(...hist.map((it, k) => {
+      const cls = ['np-qitem', 'np-past'];
+      if (k === 0) cls.push('np-gfirst');
+      if (k === hist.length - 1) cls.push('np-glast');
+      return queueRow(it, cls, 'Play again', () => { const fresh = readHistory()[k]; if (fresh) clickQueueEl(fresh.el); });
+    }));
+    return true;
+  }
+
   function playQueueItem(i) {
     const it = readQueue()[i];
     if (!it) return;
@@ -951,9 +1018,12 @@ ${PROPS}
   function refreshQueue(force) {
     const ap = autoplayOn();
     E.apSwitch.setAttribute('aria-checked', String(ap));
+    // keep the view steady: rest on Up next, or (if the user scrolled up into history) keep what they're looking at
+    const before = E.upHead.offsetTop, scrolled = E.qscroll.scrollTop;
+    const histChanged = renderHistory(force);
     const q = readQueue();
     const sig = ap + '|' + q.map((x) => x.title + '\u0001' + x.by + '\u0001' + x.img + '\u0001' + x.auto).join('\u0002');
-    if (!force && sig === S.qsig) return;
+    if (!force && sig === S.qsig) { if (histChanged) settleQueue(before, scrolled); return; }
     S.qsig = sig;
     const out = [];
     q.forEach((it, i) => {
@@ -978,6 +1048,12 @@ ${PROPS}
     if (!q.length) out.push(h('li', { class: 'np-qempty', text: ap ? 'Nothing queued' : 'End of your queue. Turn on Autoplay to keep the music going.' }));
     else if (!ap) out.push(h('li', { class: 'np-qempty', text: 'End of your queue. Autoplay is off.' }));
     E.qlist.replaceChildren(...out);
+    settleQueue(before, scrolled);
+  }
+  function settleQueue(before, scrolled) {
+    if (!S.qBrowsing) { anchorQueue(false); return; }
+    S.qProg = performance.now() + 50;
+    E.qscroll.scrollTop = scrolled + (E.upHead.offsetTop - before);
   }
 
   /* ------------------------------------------------------------ audio / analyser */

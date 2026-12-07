@@ -42,6 +42,7 @@ It's a single [Tampermonkey](https://www.tampermonkey.net/) userscript with no b
 
 **🎵 Up next**
 - Shows the next tracks from your queue. Click one to play it.
+- Scroll up for **Previously played**, the tracks before the current one in your queue. Click one to play it again. The panel rests on Up next with the last played track peeking above, and scrolls back there when the screen goes idle.
 - An **Autoplay switch** mirrors YouTube Music's own setting, and flipping it here changes it there too (or press `A`).
 - An **✨ Autoplay · suggested** divider marks where your own queue ends and YouTube's suggestions begin. When Autoplay is off, suggestions are hidden and the list shows where your queue ends.
 
