@@ -7,7 +7,7 @@
 // @downloadURL  https://raw.githubusercontent.com/schultzisaiah/ytmusic-now-playing/main/ytmusic-now-playing.user.js
 // @updateURL    https://raw.githubusercontent.com/schultzisaiah/ytmusic-now-playing/main/ytmusic-now-playing.user.js
 // @license      MIT
-// @version      3.2.0
+// @version      3.3.0
 // @description  A full-screen, album-art-driven "now playing" screen for YouTube Music in a Material 3 Expressive style: dynamic color from the cover, shape-morphing controls, wavy progress, spectrum analyzer and up-next queue. Press \ or click the monitor icon in the player bar.
 // @match        https://music.youtube.com/*
 // @grant        GM_xmlhttpRequest
@@ -69,6 +69,11 @@
     queue: 'M15 6H3v2h12V6zm0 4H3v2h12v-2zM3 16h8v-2H3v2zM17 6v8.18c-.31-.11-.65-.18-1-.18-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3V8h3V6h-5z',
     viz: 'M10 20h4V4h-4v16zm-6 0h4v-8H4v8zM16 9v11h4V9h-4z',
     shape: 'M12 2l-5.5 9h11L12 2zm5.5 11a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9zM3 13.5h8v8H3v-8z',
+    drag: 'M11 18c0 1.1-.9 2-2 2s-2-.9-2-2 .9-2 2-2 2 .9 2 2zm-2-8c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0-6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm6 4c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm0 2c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0 6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z',
+    playNext: 'M3 6h12v2H3zm0 4h12v2H3zm0 4h8v2H3zm11 0v6l5-3z',
+    remove: 'M7 11v2h10v-2H7zm5-9C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8z',
+    warn: 'M1 21h22L12 2 1 21zm12-3h-2v-2h2v2zm0-4h-2v-4h2v4z',
+    ok: 'M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z',
     history: 'M13 3a9 9 0 0 0-9 9H1l3.89 3.89.07.14L9 12H6c0-3.87 3.13-7 7-7s7 3.13 7 7-3.13 7-7 7c-1.93 0-3.68-.79-4.94-2.06l-1.42 1.42A8.954 8.954 0 0 0 13 21a9 9 0 0 0 0-18zm-1 5v5l4.28 2.54.72-1.21-3.5-2.08V8H12z',
     timer: 'M6 2v6h.01L6 8.01 10 12l-4 4 .01.01H6V22h12v-5.99h-.01L18 16l-4-4 4-3.99-.01-.01H18V2H6zm10 14.5V20H8v-3.5l4-4 4 4zm-4-5-4-4V4h8v3.5l-4 4z',
     check: 'M9 16.17 4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z',
@@ -266,7 +271,53 @@ ${PROPS}
 #ytmnp .np-qt{font-size:16px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #ytmnp .np-qb{font-size:13.5px;color:var(--on-sv);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
 #ytmnp .np-qitem.np-next .np-qb{color:inherit;opacity:.8}
-#ytmnp .np-qd{font-size:13px;font-weight:500;color:var(--on-sv);font-variant-numeric:tabular-nums}
+#ytmnp .np-qd{font-size:13px;font-weight:500;color:var(--on-sv);font-variant-numeric:tabular-nums;transition:opacity .2s ease}
+/* row end: duration, swapped for quick actions on hover */
+#ytmnp .np-qend{display:grid;justify-items:end;align-items:center}
+#ytmnp .np-qend>*{grid-area:1/1}
+#ytmnp .np-qact{display:flex;gap:4px;opacity:0;pointer-events:none;transform:translateX(8px);transition:opacity .18s ease,transform .45s var(--spring)}
+#ytmnp .np-qitem:hover .np-qact{opacity:1;pointer-events:auto;transform:none}
+#ytmnp .np-qitem:hover .np-qend .np-qd{opacity:0;transition:opacity .12s ease}
+#ytmnp .np-qbtn{appearance:none;border:0;padding:0;width:34px;height:34px;border-radius:17px;display:grid;place-items:center;cursor:pointer;
+  color:inherit;background:color-mix(in srgb,currentColor 12%,transparent);transition:border-radius .45s var(--spring),background-color .2s ease}
+#ytmnp .np-qbtn:hover{background:color-mix(in srgb,currentColor 22%,transparent)}
+#ytmnp .np-qbtn:active{border-radius:10px}
+#ytmnp .np-qbtn svg{width:18px;height:18px;fill:currentColor}
+#ytmnp.np-idle .np-qact{display:none}
+/* drag to reorder */
+#ytmnp .np-qitem.np-drag{cursor:grab;touch-action:none}
+#ytmnp.np-dragging,#ytmnp.np-dragging *{cursor:grabbing!important;user-select:none}
+#ytmnp .np-qlist.np-dragging .np-qitem:not(.np-lift){transition:transform .42s var(--spring),border-radius .5s var(--spring),background-color 1s ease}
+#ytmnp .np-qitem.np-lift{position:relative;z-index:3;transition:box-shadow .2s ease!important;background:var(--s3)!important;border-radius:22px!important;
+  box-shadow:0 16px 36px rgba(0,0,0,.5),0 0 0 1px color-mix(in srgb,var(--p) 40%,transparent)}
+#ytmnp .np-qitem.np-lift .np-qact{opacity:0!important}
+#ytmnp .np-qitem.np-gone{animation:ytmnp-row-out .4s cubic-bezier(.4,0,1,1) forwards;pointer-events:none}
+@keyframes ytmnp-row-out{to{opacity:0;transform:translateX(40px) scale(.96)}}
+#ytmnp .np-qitem.np-settle{animation:ytmnp-settle .6s var(--spring)}
+@keyframes ytmnp-settle{from{transform:scale(1.03)}to{transform:none}}
+
+/* self-check: quiet status button + details panel */
+#ytmnp{--warn:#ffc074}
+#ytmnp .np-toolbar .np-btn.np-healthbtn{color:var(--warn)}
+#ytmnp .np-toolbar .np-btn.np-healthbtn[hidden]{display:none}
+#ytmnp .np-hpanel{position:absolute;top:96px;right:32px;width:min(380px,calc(100vw - 64px));z-index:8;padding:18px 18px 16px;border-radius:26px;
+  background:color-mix(in srgb,var(--s2) 94%,transparent);-webkit-backdrop-filter:blur(24px);backdrop-filter:blur(24px);color:var(--on-s);
+  box-shadow:0 18px 50px rgba(0,0,0,.45);opacity:0;transform:translateY(-10px) scale(.96);transform-origin:top right;pointer-events:none;
+  transition:opacity .2s ease,transform .5s var(--spring)}
+#ytmnp .np-hpanel.show{opacity:1;transform:none;pointer-events:auto}
+#ytmnp.np-idle .np-hpanel{opacity:0;pointer-events:none}
+#ytmnp .np-htitle{font-size:18px;font-weight:650;margin:0 0 4px}
+#ytmnp .np-hsub{font-size:13px;color:var(--on-sv);margin:0 0 12px;line-height:1.4}
+#ytmnp .np-hrow{display:grid;grid-template-columns:20px 1fr;gap:10px;padding:5px 0;align-items:start}
+#ytmnp .np-hrow svg{width:20px;height:20px;fill:var(--p);margin-top:1px}
+#ytmnp .np-hrow.bad svg{fill:var(--warn)}
+#ytmnp .np-hrow b{font-size:14px;font-weight:600;display:block}
+#ytmnp .np-hrow small{font-size:12.5px;color:var(--on-sv);line-height:1.35;display:block}
+#ytmnp .np-hbtns{display:flex;gap:8px;justify-content:flex-end;margin-top:14px}
+#ytmnp .np-tbtn{appearance:none;border:0;height:40px;padding:0 18px;border-radius:20px;font:600 14px inherit;cursor:pointer;
+  background:var(--s3);color:var(--on-s);transition:border-radius .45s var(--spring),background-color .2s ease}
+#ytmnp .np-tbtn.primary{background:var(--pc);color:var(--on-pc)}
+#ytmnp .np-tbtn:active{border-radius:12px}
 #ytmnp .np-qitem.np-next .np-qd{color:inherit;opacity:.8}
 /* ---- ambient ("screen saver") state of Up next, shown while idle; any mouse movement restores the full list */
 #ytmnp .np-qhead,#ytmnp .np-ap,#ytmnp .np-qd,#ytmnp .np-qdiv small,#ytmnp .np-qdiv span,#ytmnp .np-qempty,#ytmnp .np-qitem img,#ytmnp .np-qph{
@@ -370,7 +421,9 @@ ${PROPS}
   #ytmnp .np-qscroll{-webkit-mask-image:linear-gradient(transparent,#000 18px,#000 60%,transparent);mask-image:linear-gradient(transparent,#000 18px,#000 60%,transparent)}
 }
 
-#ytmnp-launch{appearance:none;background:none;border:0;width:40px;height:40px;margin:0 4px;border-radius:50%;padding:0;
+#ytmnp-launch.np-badge::after{content:"";position:absolute;top:7px;right:7px;width:8px;height:8px;border-radius:50%;background:#ffc074;box-shadow:0 0 0 2px #212121}
+#ytmnp-launch.np-float{position:fixed;right:20px;bottom:84px;z-index:2147482000;width:46px;height:46px;opacity:.9;background:rgba(40,40,40,.9);box-shadow:0 6px 18px rgba(0,0,0,.4)}
+#ytmnp-launch{position:relative;appearance:none;background:none;border:0;width:40px;height:40px;margin:0 4px;border-radius:50%;padding:0;
   color:#fff;cursor:pointer;display:inline-grid;place-items:center;opacity:.7;transition:opacity .2s,background .2s,border-radius .4s}
 #ytmnp-launch:hover{opacity:1;background:rgba(255,255,255,.1);border-radius:12px}
 #ytmnp-launch svg{width:22px;height:22px;fill:currentColor}
@@ -440,6 +493,9 @@ ${PROPS}
     E.closeBtn = btn('close', 'Close (Esc)', close);
     E.toast = h('div', { class: 'np-toast' });
     E.tip = h('div', { class: 'np-tip', role: 'tooltip' });
+    E.healthBtn = btn('warn', 'Feature status', toggleHealthPanel, 'np-healthbtn');
+    E.healthBtn.hidden = true;
+    E.hpanel = h('div', { class: 'np-hpanel', role: 'dialog', 'aria-label': 'Feature status', onclick: (e) => e.stopPropagation() });
 
     E.root = h('div', { id: 'ytmnp' },
       E.bgWrap,
@@ -452,8 +508,12 @@ ${PROPS}
       h('div', { class: 'np-stage' }, h('div', { class: 'np-center' }, E.artWrap, E.meta)),
       h('aside', { class: 'np-queue' }, E.qscroll),
       h('div', { class: 'np-top' }, E.clock,
-        h('div', { class: 'np-toolbar' }, E.modeBtn, E.shapeBtn, E.queueBtn, E.autoBtn, E.fsBtn, E.closeBtn)),
-      E.toast, E.tip);
+        h('div', { class: 'np-toolbar' }, E.healthBtn, E.modeBtn, E.shapeBtn, E.queueBtn, E.autoBtn, E.fsBtn, E.closeBtn)),
+      E.toast, E.tip, E.hpanel);
+    E.root.addEventListener('click', () => E.hpanel.classList.remove('show'));
+    E.qlist.addEventListener('pointerdown', onRowPointerDown);
+    E.qlist.addEventListener('click', (e) => { if (performance.now() < S.noClickUntil) { e.stopPropagation(); e.preventDefault(); } }, true);
+    renderHealth();
     document.body.append(E.root);
 
     E.g = E.canvas.getContext('2d');
@@ -521,6 +581,7 @@ ${PROPS}
     document.documentElement.style.overflow = 'hidden';
     hookAudio();
     refreshTrack(true);
+    runChecks();
     refreshQueue(true);
     requestAnimationFrame(() => anchorQueue(false));
     tickClock();
@@ -554,6 +615,7 @@ ${PROPS}
     S.idleT = setTimeout(() => {
       E.root.classList.add('np-idle');
       hideTip();
+      E.hpanel.classList.remove('show');
       anchorQueue(true);
       setTimeout(() => { if (E.root.classList.contains('np-idle') && !S.qBrowsing) anchorQueue(true); }, 1300); // after rows finish resizing
     }, prefs.idleMs);
@@ -1051,11 +1113,19 @@ ${PROPS}
     E.qscroll.scrollTo({ top: queueAnchor(), behavior: smooth ? 'smooth' : 'instant' });
   }
 
-  function queueRow(it, cls, title, onclick) {
-    return h('li', { class: cls.join(' '), title, onclick: (e) => { e.stopPropagation(); onclick(); } },
+  function qbtn(ic, label, fn) {
+    const b = h('button', { class: 'np-qbtn', 'aria-label': label, onclick: (e) => { e.stopPropagation(); fn(); } }, icon(ic));
+    setTip(b, { label, place: 'above' });
+    return b;
+  }
+  // A queue row; `acts` = quick-action buttons shown in place of the duration on hover.
+  function queueRow(it, cls, title, onclick, acts) {
+    const row = h('li', { class: cls.join(' '), title, onclick: (e) => { e.stopPropagation(); onclick(); } },
       it.img ? h('img', { src: smallArt(it.img), alt: '', loading: 'lazy' }) : h('div', { class: 'np-qph' }),
       h('div', { class: 'np-qtext' }, h('div', { class: 'np-qt', text: it.title }), h('div', { class: 'np-qb', text: it.by })),
-      h('div', { class: 'np-qd', text: it.dur }));
+      h('div', { class: 'np-qend' }, h('div', { class: 'np-qd', text: it.dur }), acts && acts.length ? h('div', { class: 'np-qact' }, acts) : null));
+    row._it = it;
+    return row;
   }
 
   function renderHistory(force) {
@@ -1068,7 +1138,8 @@ ${PROPS}
       const cls = ['np-qitem', 'np-past'];
       if (k === 0) cls.push('np-gfirst');
       if (k === hist.length - 1) cls.push('np-glast');
-      return queueRow(it, cls, 'Play again', () => { const fresh = readHistory()[k]; if (fresh) clickQueueEl(fresh.el); });
+      const acts = feat('reorder') ? [qbtn('playNext', 'Play next', () => playNext(it))] : [];
+      return queueRow(it, cls, 'Play again', () => { const fresh = readHistory()[k]; if (fresh) clickQueueEl(fresh.el); }, acts);
     }));
     return true;
   }
@@ -1082,6 +1153,7 @@ ${PROPS}
   }
 
   function refreshQueue(force) {
+    if (S.dragging) return;
     const ap = autoplayOn();
     E.apSwitch.setAttribute('aria-checked', String(ap));
     // keep the view steady: rest on Up next, or (if the user scrolled up into history) keep what they're looking at
@@ -1104,10 +1176,12 @@ ${PROPS}
       if (i === 0 || startsAuto) cls.push('np-gfirst');
       if (i === q.length - 1 || (!it.auto && q[i + 1] && q[i + 1].auto)) cls.push('np-glast');
       if (it.auto) cls.push('np-auto');
-      const row = h('li', { class: cls.join(' '), title: it.auto ? 'Suggested by Autoplay. Play now' : 'Play now', onclick: (e) => { e.stopPropagation(); playQueueItem(i); } },
-        it.img ? h('img', { src: smallArt(it.img), alt: '', loading: 'lazy' }) : h('div', { class: 'np-qph' }),
-        h('div', { class: 'np-qtext' }, h('div', { class: 'np-qt', text: it.title }), h('div', { class: 'np-qb', text: it.by })),
-        h('div', { class: 'np-qd', text: it.dur }));
+      const acts = [];
+      if (i > 0 && (it.auto ? feat('menu') : feat('reorder'))) acts.push(qbtn('playNext', 'Play next', () => playNext(it)));
+      if (!it.auto && feat('menu')) acts.push(qbtn('remove', 'Remove from queue', () => removeItem(it, row)));
+      if (!it.auto && feat('reorder')) cls.push('np-drag');
+      const row = queueRow(it, cls, it.auto ? 'Suggested by Autoplay. Play now' : 'Play now. Drag to reorder', () => playQueueItem(i), acts);
+      if (!it.auto && feat('reorder')) row.title = 'Click to play now, drag to reorder';
       row.style.setProperty('--i', String(i));
       out.push(row);
     });
@@ -1121,6 +1195,247 @@ ${PROPS}
     S.qProg = performance.now() + 50;
     E.qscroll.scrollTop = scrolled + (E.upHead.offsetTop - before);
   }
+
+  /* ------------------------------------------------------------ queue actions
+     Reordering uses YT Music's own drop path: its drag helper moves the row in #contents and then fires
+     "ytmusic-reorderable-list-drop"; the queue reads the row's new position and updates its own data.
+     Remove / Play next (for suggestions) click YT Music's row menu, matching options by icon (not language)
+     and only clicking an option whose action is identical to that row's own menu data. */
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const queueEl = () => $('ytmusic-player-queue');
+  const qContents = () => { const q = queueEl(); return q && q.querySelector('#contents'); };
+  function topRow(item) { const c = qContents(); let el = item; while (el && el.parentElement !== c) el = el.parentElement; return el; }
+  const selectedItem = () => $$('ytmusic-player-queue-item').filter((x) => !x.closest('#counterpart-renderer')).find((x) => x.hasAttribute('selected'));
+  function queueKeys() {
+    const q = queueEl();
+    try { return (q.data || []).map((d) => { const j = JSON.stringify(d); const m = j.match(/"videoId":"([^"]+)"/); return (m ? m[1] : '') + j.length; }); } catch (e) { return null; }
+  }
+  function moveInQueue(srcItem, dstItem, after) {
+    const q = queueEl(), c = qContents(), a = topRow(srcItem), b = topRow(dstItem);
+    if (!q || !c || !a || !b || a === b) return false;
+    const before = queueKeys();
+    c.insertBefore(a, after ? b.nextSibling : b);
+    q.dispatchEvent(new CustomEvent('ytmusic-reorderable-list-drop', { bubbles: true, composed: true, detail: { dragEl: a } }));
+    setTimeout(() => {
+      const now = queueKeys();
+      if (before && now && before.join() === now.join()) {
+        report('reorder', false, "YouTube Music didn't accept a queue move.");
+        toast("Couldn't move that song. YouTube Music may have changed (see the ⚠ button)", 4000);
+      } else report('reorder', true, '', true);
+      refreshQueue(true);
+    }, 650);
+    return true;
+  }
+  const epOf = (d) => { const e = Object.assign({}, d && d.serviceEndpoint); delete e.clickTrackingParams; return JSON.stringify(e); };
+  async function ytmMenu(item, iconType) {
+    const mr = item.querySelector('ytmusic-menu-renderer');
+    const mine = mr && mr.data && (mr.data.items || []).map((x) => x.menuServiceItemRenderer).filter(Boolean).find((x) => x.icon && x.icon.iconType === iconType);
+    const opener = mr && mr.querySelector('yt-button-shape button, button, tp-yt-paper-icon-button');
+    if (!mine || !opener) return false;
+    opener.click();
+    for (let t = 0; t < 20; t++) {
+      await sleep(80);
+      const pop = [...document.querySelectorAll('ytmusic-menu-popup-renderer')].find((p) => p.getClientRects().length);
+      const opt = pop && [...pop.querySelectorAll('ytmusic-menu-service-item-renderer')].find((o) => o.data && o.data.icon && o.data.icon.iconType === iconType);
+      if (opt && epOf(opt.data) === epOf(mine)) { (opt.querySelector('tp-yt-paper-item') || opt).click(); return true; }
+    }
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, bubbles: true }));
+    const dd = document.querySelector('tp-yt-iron-dropdown');
+    if (dd && dd.close && dd.getClientRects().length) dd.close();
+    return false;
+  }
+  function playNext(it) {
+    if (!it.auto && feat('reorder')) {
+      const sel = selectedItem();
+      if (sel && moveInQueue(it.el, sel, true)) { toast('“' + it.title + '” plays next'); return; }
+    }
+    ytmMenu(it.el, 'QUEUE_PLAY_NEXT').then((ok) => {
+      if (ok) { toast('“' + it.title + '” plays next'); setTimeout(() => refreshQueue(true), 700); }
+      else { report('menu', false, "Couldn't find Play next in a song's menu."); toast("Couldn't do that. YouTube Music may have changed (see the ⚠ button)", 4000); }
+    });
+  }
+  async function removeItem(it, row) {
+    row.classList.add('np-gone');
+    const ok = await ytmMenu(it.el, 'REMOVE');
+    if (!ok) {
+      row.classList.remove('np-gone');
+      report('menu', false, "Couldn't find Remove from queue in a song's menu.");
+      toast("Couldn't remove that song. YouTube Music may have changed (see the ⚠ button)", 4000);
+      return;
+    }
+    toast('Removed “' + it.title + '”');
+    setTimeout(() => {
+      if (it.el.isConnected && readQueue().some((x) => x.el === it.el)) report('menu', false, 'A song stayed in the queue after Remove.');
+      else report('menu', true, '', true);
+      refreshQueue(true);
+    }, 900);
+  }
+
+  /* Drag to reorder (own queue only): the row lifts and follows the pointer, the others spring aside,
+     the list auto-scrolls near its edges, and the drop is handed to YT Music as above. */
+  function onRowPointerDown(e) {
+    const row = e.target.closest('.np-qitem.np-drag');
+    if (!row || e.button !== 0 || e.target.closest('.np-qbtn')) return;
+    const rows = [...E.qlist.querySelectorAll('.np-qitem.np-drag')];
+    const d = { row, rows, from: rows.indexOf(row), to: rows.indexOf(row), y0: e.clientY, s0: E.qscroll.scrollTop, y: e.clientY, active: false, id: e.pointerId };
+    const move = (ev) => {
+      if (ev.pointerId !== d.id) return;
+      d.y = ev.clientY;
+      if (!d.active) {
+        if (Math.abs(d.y - d.y0) < 6) return;
+        d.active = true; S.dragging = true;
+        d.tops = rows.map((r) => r.offsetTop); d.h = row.offsetHeight + 3;
+        row.classList.add('np-lift'); E.qlist.classList.add('np-dragging'); E.root.classList.add('np-dragging');
+        hideTip();
+        try { row.setPointerCapture(d.id); } catch (err) { /* ignore */ }
+        const tick = () => { if (!d.active) return; autoScroll(d); layout(d); d.raf = requestAnimationFrame(tick); };
+        d.raf = requestAnimationFrame(tick);
+      }
+      layout(d);
+    };
+    const up = (ev) => {
+      if (ev.pointerId !== d.id) return;
+      window.removeEventListener('pointermove', move, true);
+      window.removeEventListener('pointerup', up, true);
+      window.removeEventListener('pointercancel', up, true);
+      if (!d.active) return;
+      d.active = false; cancelAnimationFrame(d.raf);
+      S.noClickUntil = performance.now() + 300;
+      E.qlist.classList.remove('np-dragging'); E.root.classList.remove('np-dragging');
+      rows.forEach((r) => { r.style.transform = ''; });
+      row.classList.remove('np-lift');
+      if (d.to !== d.from) {
+        const target = rows[d.to];
+        target.parentElement.insertBefore(row, d.to > d.from ? target.nextSibling : target);
+        row.classList.add('np-settle'); setTimeout(() => row.classList.remove('np-settle'), 650);
+        S.dragging = false;
+        if (!moveInQueue(row._it.el, target._it.el, d.to > d.from)) refreshQueue(true);
+      } else S.dragging = false;
+      poke();
+    };
+    window.addEventListener('pointermove', move, true);
+    window.addEventListener('pointerup', up, true);
+    window.addEventListener('pointercancel', up, true);
+  }
+  function layout(d) {
+    const dy = d.y - d.y0 + (E.qscroll.scrollTop - d.s0);
+    d.row.style.transform = `translateY(${dy}px) scale(1.03)`;
+    const center = d.tops[d.from] + d.h / 2 + dy;
+    let to = 0;
+    for (let j = 0; j < d.rows.length; j++) if (j !== d.from && d.tops[j] + d.h / 2 < center) to++;
+    d.to = to;
+    d.rows.forEach((r, j) => {
+      if (j === d.from) return;
+      let off = 0;
+      if (d.from < j && j <= to) off = -d.h;
+      else if (to <= j && j < d.from) off = d.h;
+      r.style.transform = off ? `translateY(${off}px)` : '';
+    });
+  }
+  function autoScroll(d) {
+    const r = E.qscroll.getBoundingClientRect(), edge = 56;
+    if (d.y < r.top + edge) E.qscroll.scrollTop -= Math.ceil((r.top + edge - d.y) / 6);
+    else if (d.y > r.bottom - edge) E.qscroll.scrollTop += Math.ceil((d.y - (r.bottom - edge)) / 6);
+  }
+
+  /* ------------------------------------------------------------ self-check
+     Each feature depends on a specific part of YT Music's page. These checks run quietly (on load, on open
+     and every 30 s while a song is loaded). A feature is only flagged after failing twice in a row, so brief
+     glitches during page changes don't count. Flagged features are switched off individually; everything
+     else keeps working. The only signals are a small ⚠ toolbar button, a dot on the launcher icon, and one
+     snackbar per session, with a details panel that can open a pre-filled GitHub issue. */
+  const HEALTH = [
+    { id: 'launcher', name: 'Open button in the player bar', fix: 'A floating button is shown instead.',
+      test: () => !!($('ytmusic-player-bar .expand-button')) },
+    { id: 'track', name: 'Song title and artist', test: () => !!((W.navigator.mediaSession && W.navigator.mediaSession.metadata && W.navigator.mediaSession.metadata.title) || txt($('ytmusic-player-bar'), '.title')) },
+    { id: 'art', name: 'Album art', test: () => !!(($('ytmusic-player-bar img.image') || {}).src || (W.navigator.mediaSession && W.navigator.mediaSession.metadata && W.navigator.mediaSession.metadata.artwork.length)) },
+    { id: 'controls', name: 'Play, previous and next', test: () => ['.previous-button', '#play-pause-button', '.next-button'].every((x) => $('ytmusic-player-bar ' + x)) },
+    { id: 'timing', name: 'Song position and length', test: () => { const mp = W.document.getElementById('movie_player'); return !!((mp && typeof mp.getDuration === 'function') || $('ytmusic-player-bar #progress-bar')); } },
+    { id: 'queue', name: 'Up next and Previously played', test: () => $$('ytmusic-player-queue-item').length > 0 && !!selectedItem() },
+    { id: 'reorder', name: 'Reordering and Play next', fix: 'Dragging is turned off. Play next uses the song menu where possible.',
+      test: () => { const q = queueEl(); return !!(q && q.querySelector('#contents') && Array.isArray(q.data)); } },
+    { id: 'menu', name: 'Remove from queue', fix: 'The Remove button is hidden.', test: () => !!$('ytmusic-player-queue-item ytmusic-menu-renderer') },
+    { id: 'autoplay', name: 'Autoplay switch', fix: 'The switch is hidden; suggestions are still shown when YouTube Music plays them.', test: () => !!apToggle() },
+    { id: 'audio', name: 'Visualizer audio', fix: 'The visualizer stays flat; everything else works.', test: () => !S.audioFailed },
+  ];
+  const H = {};
+  HEALTH.forEach((c) => { H[c.id] = { ok: true, fails: 0, note: '', rt: false }; });
+  const feat = (id) => H[id].ok;
+  /* report(id, ok, note): a passive check passes/fails (note empty), or a real action succeeded/failed (note
+     given on failure, runtime=true on success). A failure seen during a real action stays flagged until a real
+     action succeeds or the user presses "Check again"; passive checks alone can't clear it. */
+  function report(id, ok, note, runtime) {
+    const st = H[id];
+    if (ok) {
+      st.fails = 0;
+      if (st.rt && !runtime) return;
+      st.rt = false;
+      if (!st.ok) { st.ok = true; st.note = ''; healthChanged(); }
+      return;
+    }
+    st.fails++;
+    if (note) { st.note = note; st.rt = true; }
+    if (st.ok && (st.fails >= 2 || note)) { st.ok = false; console.warn('[YTM Now Playing] self-check:', id, st.note || 'check failed'); healthChanged(); }
+  }
+  function runChecks() {
+    const v = video();
+    const ready = v && (txt($('ytmusic-player-bar'), '.title') || (W.navigator.mediaSession && W.navigator.mediaSession.metadata));
+    for (const c of HEALTH) {
+      if (!ready && c.id !== 'launcher') continue;
+      if (c.id === 'audio' && !S.hookedVideo) continue;
+      let ok = false;
+      try { ok = !!c.test(); } catch (e) { ok = false; }
+      report(c.id, ok);
+    }
+  }
+  const bad = () => HEALTH.filter((c) => !H[c.id].ok);
+  function healthChanged() {
+    const n = bad().length;
+    const lb = document.getElementById('ytmnp-launch');
+    if (lb) lb.classList.toggle('np-badge', n > 0);
+    if (!S.built) return;
+    renderHealth();
+    S.qsig = ''; S.hsig = '';
+    if (S.open) refreshQueue(true);
+    E.root.querySelector('.np-ap').style.display = feat('autoplay') ? '' : 'none';
+    if (n && !S.healthToasted && S.open) {
+      S.healthToasted = true;
+      toast('YouTube Music changed something, so ' + (n === 1 ? 'one feature is' : n + ' features are') + ' paused. Details under ⚠', 5000);
+    }
+  }
+  function renderHealth() {
+    const b = bad();
+    E.healthBtn.hidden = !b.length;
+    setTip(E.healthBtn, { label: 'Feature status', state: b.length ? b.length + (b.length === 1 ? ' feature' : ' features') + ' paused after a YouTube Music change. Click for details' : 'All features working' });
+    E.hpanel.replaceChildren(
+      h('h3', { class: 'np-htitle', text: b.length ? 'Some features are paused' : 'Everything is working' }),
+      h('p', { class: 'np-hsub', text: b.length ? 'YouTube Music changed part of its page that these features rely on, so they’re switched off for now. Everything else keeps working.' : 'All checks passed.' }),
+      ...HEALTH.map((c) => {
+        const st = H[c.id];
+        return h('div', { class: 'np-hrow' + (st.ok ? '' : ' bad') }, icon(st.ok ? 'ok' : 'warn'),
+          h('div', null, h('b', { text: c.name }), !st.ok ? h('small', { text: [st.note, c.fix].filter(Boolean).join(' ') || 'Couldn\u2019t find what this needs on YouTube Music\u2019s page.' }) : null));
+      }),
+      h('div', { class: 'np-hbtns' },
+        h('button', { class: 'np-tbtn', onclick: () => {
+          HEALTH.forEach((c) => { const st = H[c.id]; st.rt = false; st.fails = 1; });
+          runChecks();
+          const n = bad().length;
+          healthChanged();
+          toast(n ? 'Checked again: ' + n + (n === 1 ? ' feature' : ' features') + ' still paused' : 'Checked again: everything is working');
+        } }, 'Check again'),
+        b.length ? h('button', { class: 'np-tbtn primary', onclick: reportIssue }, 'Report on GitHub') : null));
+  }
+  function toggleHealthPanel() { hideTip(); runChecks(); renderHealth(); E.hpanel.classList.toggle('show'); }
+  function reportIssue() {
+    const b = bad();
+    const ver = (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '';
+    const title = 'Self-check: ' + b.map((c) => c.name).join(', ');
+    const body = 'The self-check flagged these features:\n\n' + b.map((c) => '- **' + c.name + '** (`' + c.id + '`): ' + (H[c.id].note || 'check failed')).join('\n') +
+      '\n\nScript version: ' + ver + '\nBrowser: ' + navigator.userAgent + '\n';
+    window.open('https://github.com/schultzisaiah/ytmusic-now-playing/issues/new?title=' + encodeURIComponent(title) + '&body=' + encodeURIComponent(body), '_blank', 'noopener');
+  }
+  setTimeout(runChecks, 8000);
+  setInterval(() => { if (S.open || !document.hidden) runChecks(); }, 30000);
 
   /* ------------------------------------------------------------ audio / analyser */
   /* Taps the <video> element's audio for the analyser. Once an element is routed through Web Audio, a
@@ -1179,6 +1494,10 @@ ${PROPS}
   if (typeof GM_registerMenuCommand === 'function') {
     try {
       GM_registerMenuCommand('Open Now Playing screen', () => open());
+      GM_registerMenuCommand('Run self-check', () => {
+        runChecks(); runChecks();
+        alert(HEALTH.map((c) => (H[c.id].ok ? '✓ ' : '⚠ ') + c.name + (H[c.id].ok ? '' : ': ' + (H[c.id].note || 'not working'))).join('\n'));
+      });
       GM_registerMenuCommand('Toggle auto-open', () => { toggleAutoOpen(); alert('Auto-open is now ' + (prefs.autoOpen ? 'ON (after ' + prefs.autoMin + ' min without activity)' : 'OFF')); });
       GM_registerMenuCommand('Set auto-open delay…', () => {
         const v = parseFloat(prompt('Open the Now Playing screen after how many minutes without activity?', String(prefs.autoMin)));
@@ -1409,7 +1728,8 @@ ${PROPS}
     }
     let handled = true;
     switch (e.key) {
-      case 'Escape': case '\\': close(); break;
+      case 'Escape': if (E.hpanel.classList.contains('show')) E.hpanel.classList.remove('show'); else close(); break;
+      case '\\': close(); break;
       case 'f': case 'F': toggleFs(); break;
       case 'v': case 'V': cycleMode(); break;
       case 's': case 'S': cycleShape(); break;
@@ -1425,15 +1745,21 @@ ${PROPS}
   }, true);
 
   /* ------------------------------------------------------------ launcher button in the player bar */
+  // Launcher icon next to the player bar's expand arrow; if YT Music moves that, a small floating button appears instead.
+  const launcherBorn = Date.now();
   function ensureLauncher() {
-    if (document.getElementById('ytmnp-launch')) return;
     const anchor = $('ytmusic-player-bar .right-controls-buttons .expand-button') || $('ytmusic-player-bar .expand-button');
-    if (!anchor || !anchor.parentElement) return;
-    const b = h('button', {
+    let b = document.getElementById('ytmnp-launch');
+    if (b && (b.classList.contains('np-float') ? !anchor : true)) return;
+    if (!anchor && Date.now() - launcherBorn < 15000) return;
+    if (b) b.remove();
+    b = h('button', {
       id: 'ytmnp-launch', title: 'Now Playing screen  ( \\ )', 'aria-label': 'Open Now Playing screen',
       onclick: (e) => { e.stopPropagation(); e.preventDefault(); open(); },
     }, icon('screen'));
-    anchor.parentElement.insertBefore(b, anchor);
+    if (bad().length) b.classList.add('np-badge');
+    if (anchor && anchor.parentElement) anchor.parentElement.insertBefore(b, anchor);
+    else { b.classList.add('np-float'); document.body.append(b); report('launcher', false, 'The player bar\u2019s expand button moved.'); }
   }
 
   const style = document.createElement('style');

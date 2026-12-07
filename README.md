@@ -43,6 +43,8 @@ It's a single [Tampermonkey](https://www.tampermonkey.net/) userscript with no b
 
 **🎵 Up next**
 - Shows the next tracks from your queue. Click one to play it.
+- **Drag to reorder** your own queue. The row lifts, the others spring out of the way, and the list scrolls when you drag near its edges.
+- Hover a row for quick actions: **Play next** and **Remove from queue**. Already-played songs get Play next too.
 - Scroll up for **Previously played**, the tracks before the current one in your queue. Click one to play it again. The panel rests on Up next with the last played track peeking above, and scrolls back there when the screen goes idle.
 - An **Autoplay switch** mirrors YouTube Music's own setting, and flipping it here changes it there too (or press `A`).
 - An **✨ Autoplay · suggested** divider marks where your own queue ends and YouTube's suggestions begin. When Autoplay is off, suggestions are hidden and the list shows where your queue ends.
@@ -95,6 +97,16 @@ Your visualizer, shape and queue choices are remembered between visits.
 - **UI** is built with plain DOM calls, because YouTube Music enforces Trusted Types, which block `innerHTML`. It uses CSS container queries for the adaptive layout and spring-style easing for the shape animations.
 
 ---
+
+## Self-check: when YouTube Music changes
+
+This script depends on parts of YouTube Music's page that Google can change at any time. Instead of breaking loudly, it checks itself:
+
+- About ten quick checks (track info, album art, controls, timing, queue, reordering, Remove, Autoplay switch, visualizer audio, open button) run on load, whenever the screen opens, and every 30 seconds. A feature is only flagged after failing twice in a row, or when a real action you take doesn't work.
+- A flagged feature is **switched off on its own**, and everything else keeps working. For example, if reordering stops working, dragging is turned off and Play next falls back to YouTube Music's song menu.
+- The only signs are a small **⚠ button** in the toolbar, a dot on the player-bar icon, and one gentle message per session. The ⚠ panel lists what's affected, has a **Check again** button, and has a **Report on GitHub** button that opens a pre-filled issue.
+- If the player-bar icon's spot disappears, a small floating button appears instead, so the screen can always be opened.
+- Tampermonkey menu → **Run self-check** gives the same report at any time.
 
 ## Notes & troubleshooting
 
