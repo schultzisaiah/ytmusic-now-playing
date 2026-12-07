@@ -7,7 +7,7 @@
 // @downloadURL  https://raw.githubusercontent.com/schultzisaiah/ytmusic-now-playing/main/ytmusic-now-playing.user.js
 // @updateURL    https://raw.githubusercontent.com/schultzisaiah/ytmusic-now-playing/main/ytmusic-now-playing.user.js
 // @license      MIT
-// @version      3.1.0
+// @version      3.2.0
 // @description  A full-screen, album-art-driven "now playing" screen for YouTube Music in a Material 3 Expressive style: dynamic color from the cover, shape-morphing controls, wavy progress, spectrum analyzer and up-next queue. Press \ or click the monitor icon in the player bar.
 // @match        https://music.youtube.com/*
 // @grant        GM_xmlhttpRequest
@@ -286,6 +286,18 @@ ${PROPS}
 #ytmnp .np-qdiv{transition:opacity 1.2s ease}
 #ytmnp .np-qempty{flex:0 0 auto;line-height:1.4;padding:14px 18px;border-radius:26px;color:var(--on-sv);font-size:15px;background:color-mix(in srgb,var(--s1) 78%,transparent)}
 
+/* ---- tooltips (M3-style: inverse surface, label + current state + shortcut key) */
+#ytmnp .np-tip{position:absolute;left:0;top:0;z-index:7;pointer-events:none;max-width:280px;
+  background:var(--inv);color:var(--on-inv);border-radius:14px;padding:9px 12px 10px;box-shadow:0 6px 20px rgba(0,0,0,.35);
+  display:grid;grid-template-columns:1fr auto;column-gap:14px;row-gap:2px;align-items:center;
+  opacity:0;transform:translateY(var(--tdy,-6px)) scale(.9);transition:opacity .15s ease,transform .45s var(--spring)}
+#ytmnp .np-tip.show{opacity:1;transform:none}
+#ytmnp .np-tip b{font-size:14px;font-weight:650;white-space:nowrap}
+#ytmnp .np-tip span{grid-column:1;font-size:12.5px;font-weight:500;opacity:.72;line-height:1.3}
+#ytmnp .np-tip kbd{grid-column:2;grid-row:1;justify-self:end;font:600 12px/1 inherit;padding:4px 7px;border-radius:7px;
+  border:1.5px solid color-mix(in srgb,var(--on-inv) 35%,transparent);background:color-mix(in srgb,var(--on-inv) 8%,transparent)}
+#ytmnp.np-idle .np-tip{opacity:0}
+
 /* ---- snackbar */
 #ytmnp .np-toast{position:absolute;left:50%;bottom:5vh;z-index:6;transform:translate(-50%,24px) scale(.9);opacity:0;pointer-events:none;
   background:var(--inv);color:var(--on-inv);padding:14px 22px;border-radius:16px;font-size:15px;font-weight:500;
@@ -396,12 +408,13 @@ ${PROPS}
     E.album = h('div', { class: 'np-album' });
     E.pcan = h('canvas', { class: 'np-pcan', onclick: seekClick });
     E.cur = rollEl(); E.dur = rollEl();
-    E.play = btn('play', 'Play / pause (Space)', playPause, 'np-play');
+    E.play = btn('play', 'Play / pause', playPause, 'np-play');
+    E.prevBtn = btn('prev', 'Previous', prev); E.nextBtn = btn('next', 'Next', next);
 
     E.meta = h('div', { class: 'np-meta' },
       E.title, E.artist, E.album,
       h('div', { class: 'np-progress' }, E.pcan, h('div', { class: 'np-times' }, E.cur, E.dur)),
-      h('div', { class: 'np-controls' }, btn('prev', 'Previous (←)', prev), E.play, btn('next', 'Next (→)', next)));
+      h('div', { class: 'np-controls' }, E.prevBtn, E.play, E.nextBtn));
 
     E.qlist = h('ol', { class: 'np-qlist' });
     E.plist = h('ol', { class: 'np-plist' });
@@ -424,7 +437,9 @@ ${PROPS}
     E.shapeBtn = btn('shape', 'Art shape (S)', cycleShape);
     E.queueBtn = btn('queue', 'Up next (Q)', toggleQueue);
     E.fsBtn = btn('fs', 'Fullscreen (F)', toggleFs);
+    E.closeBtn = btn('close', 'Close (Esc)', close);
     E.toast = h('div', { class: 'np-toast' });
+    E.tip = h('div', { class: 'np-tip', role: 'tooltip' });
 
     E.root = h('div', { id: 'ytmnp' },
       E.bgWrap,
@@ -437,8 +452,8 @@ ${PROPS}
       h('div', { class: 'np-stage' }, h('div', { class: 'np-center' }, E.artWrap, E.meta)),
       h('aside', { class: 'np-queue' }, E.qscroll),
       h('div', { class: 'np-top' }, E.clock,
-        h('div', { class: 'np-toolbar' }, E.modeBtn, E.shapeBtn, E.queueBtn, E.autoBtn, E.fsBtn, btn('close', 'Close (Esc)', close))),
-      E.toast);
+        h('div', { class: 'np-toolbar' }, E.modeBtn, E.shapeBtn, E.queueBtn, E.autoBtn, E.fsBtn, E.closeBtn)),
+      E.toast, E.tip);
     document.body.append(E.root);
 
     E.g = E.canvas.getContext('2d');
@@ -451,6 +466,7 @@ ${PROPS}
     document.addEventListener('fullscreenchange', () => {
       const fs = document.fullscreenElement === E.root;
       setIcon(E.fsBtn, fs ? 'fsExit' : 'fs');
+      setTip(E.fsBtn, { label: fs ? 'Exit fullscreen' : 'Fullscreen', state: fs ? 'Filling this screen' : 'Fill this screen (or double-click anywhere)', key: 'F' });
       E.fsBtn.classList.toggle('np-active', fs);
     });
     applyPrefs();
@@ -460,11 +476,22 @@ ${PROPS}
     E.root.classList.toggle('np-with-queue', !!prefs.queue);
     E.root.dataset.shape = prefs.shape;
     E.autoBtn.classList.toggle('np-active', !!prefs.autoOpen);
-    E.autoBtn.title = prefs.autoOpen ? `Auto-open: on, after ${prefs.autoMin} min without activity (T)` : 'Auto-open: off. Open with \\ or the monitor icon (T)';
+    setTip(E.autoBtn, { label: 'Auto-open', key: 'T',
+      state: prefs.autoOpen ? `On: opens after ${prefs.autoMin} min without activity while music plays` : 'Off: opens only when you press \\ or the monitor icon' });
     E.queueBtn.classList.toggle('np-active', !!prefs.queue);
     E.modeBtn.classList.toggle('np-active', prefs.mode !== 'off');
-    E.modeBtn.title = `Visualizer: ${(MODES.find((m) => m[0] === prefs.mode) || MODES[0])[1]} (V)`;
-    E.shapeBtn.title = `Art shape: ${(SHAPES.find((m) => m[0] === prefs.shape) || SHAPES[0])[1]} (S)`;
+    setTip(E.modeBtn, { label: 'Visualizer style', key: 'V',
+      state: 'Now: ' + (MODES.find((m) => m[0] === prefs.mode) || MODES[0])[1] + '. Cycles Bars, Wave, Off' });
+    setTip(E.shapeBtn, { label: 'Album art shape', key: 'S',
+      state: 'Now: ' + (SHAPES.find((m) => m[0] === prefs.shape) || SHAPES[0])[1] + '. Cycles Cookie, Rounded, Circle' });
+    setTip(E.queueBtn, { label: 'Up next panel', key: 'Q', state: prefs.queue ? 'Shown. Click to hide' : 'Hidden. Click to show' });
+    if (!E.fsBtn._tip) setTip(E.fsBtn, { label: 'Fullscreen', state: 'Fill this screen (or double-click anywhere)', key: 'F' });
+    if (!E.closeBtn._tip) {
+      setTip(E.closeBtn, { label: 'Close', state: 'Back to YouTube Music', key: 'Esc' });
+      setTip(E.prevBtn, { label: 'Previous', key: '←', place: 'above' });
+      setTip(E.nextBtn, { label: 'Next', key: '→', place: 'above' });
+      setTip(E.play, { label: 'Pause', key: 'Space', place: 'above' });
+    }
   }
 
   function sizeCanvas() {
@@ -510,6 +537,7 @@ ${PROPS}
   function close() {
     if (!S.open) return;
     S.open = false;
+    hideTip();
     E.root.classList.remove('np-open', 'np-idle');
     document.documentElement.style.overflow = '';
     cancelAnimationFrame(S.raf);
@@ -525,6 +553,7 @@ ${PROPS}
     clearTimeout(S.idleT);
     S.idleT = setTimeout(() => {
       E.root.classList.add('np-idle');
+      hideTip();
       anchorQueue(true);
       setTimeout(() => { if (E.root.classList.contains('np-idle') && !S.qBrowsing) anchorQueue(true); }, 1300); // after rows finish resizing
     }, prefs.idleMs);
@@ -535,6 +564,43 @@ ${PROPS}
     E.toast.classList.add('show');
     clearTimeout(E.toastT);
     E.toastT = setTimeout(() => E.toast.classList.remove('show'), ms);
+  }
+
+  /* Tooltips: shown after a short hover (instantly when moving between buttons), positioned below the
+     toolbar or above the player controls, kept inside the screen, and refreshed live when a click changes state. */
+  function setTip(el, tip) {
+    el._tip = tip;
+    el.removeAttribute('title');
+    if (!el._tipBound) {
+      el._tipBound = true;
+      el.addEventListener('pointerenter', () => {
+        clearTimeout(S.tipT);
+        const quick = performance.now() - (S.tipHiddenAt || 0) < 500 || E.tip.classList.contains('show');
+        S.tipT = setTimeout(() => showTip(el), quick ? 0 : 380);
+      });
+      el.addEventListener('pointerleave', hideTip);
+    }
+    if (S.tipFor === el && E.tip.classList.contains('show')) showTip(el);
+  }
+  function showTip(el) {
+    if (!el._tip || !S.open || E.root.classList.contains('np-idle')) return;
+    const t = el._tip;
+    E.tip.replaceChildren(...[h('b', { text: t.label }), t.key ? h('kbd', { text: t.key }) : null, t.state ? h('span', { text: t.state }) : null].filter(Boolean));
+    S.tipFor = el;
+    const rr = E.root.getBoundingClientRect(), br = el.getBoundingClientRect();
+    const tw = E.tip.offsetWidth, th = E.tip.offsetHeight, above = t.place === 'above';
+    const cx = br.left + br.width / 2 - rr.left;
+    const left = clamp(cx - tw / 2, 12, rr.width - tw - 12);
+    const top = above ? br.top - rr.top - th - 12 : br.bottom - rr.top + 12;
+    E.tip.style.left = left + 'px'; E.tip.style.top = top + 'px';
+    E.tip.style.transformOrigin = (cx - left) + 'px ' + (above ? '100%' : '0');
+    E.tip.style.setProperty('--tdy', above ? '6px' : '-6px');
+    E.tip.classList.add('show');
+  }
+  function hideTip() {
+    clearTimeout(S.tipT);
+    if (E.tip && E.tip.classList.contains('show')) { E.tip.classList.remove('show'); S.tipHiddenAt = performance.now(); }
+    S.tipFor = null;
   }
 
   async function requestWakeLock() {
@@ -1167,6 +1233,7 @@ ${PROPS}
       if (v.paused !== S.paused) {
         S.paused = v.paused;
         setIcon(E.play, v.paused ? 'play' : 'pause');
+        setTip(E.play, { label: v.paused ? 'Play' : 'Pause', key: 'Space', place: 'above' });
         E.root.classList.toggle('np-paused', v.paused);
       }
     }

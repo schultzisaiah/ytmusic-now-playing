@@ -32,6 +32,7 @@ It's a single [Tampermonkey](https://www.tampermonkey.net/) userscript with no b
 - The play button morphs between a rounded square (playing) and a pill (paused), and buttons squish with a springy feel when pressed.
 - The **wavy progress bar** ripples while playing and flattens out when paused.
 - Set in Google Sans Flex with its rounded style, plus a floating toolbar and segmented up-next list.
+- Hover tooltips on the toolbar and player buttons show what each does, its current setting and its keyboard shortcut, and update live as you click.
 
 **🖥️ Made for a second screen**
 - The layout adapts to the screen shape: side by side on 16:9, stacked on 4:3 (iPad), and the queue moves to the bottom in portrait.
