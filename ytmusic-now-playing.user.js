@@ -7,7 +7,7 @@
 // @downloadURL  https://raw.githubusercontent.com/schultzisaiah/ytmusic-now-playing/main/ytmusic-now-playing.user.js
 // @updateURL    https://raw.githubusercontent.com/schultzisaiah/ytmusic-now-playing/main/ytmusic-now-playing.user.js
 // @license      MIT
-// @version      3.9.0
+// @version      3.9.1
 // @description  A full-screen, album-art-driven "now playing" screen for YouTube Music in a Material 3 Expressive style: dynamic color from the cover, shape-morphing controls, wavy progress, spectrum analyzer and up-next queue. Press \ or click the monitor icon in the player bar.
 // @match        https://music.youtube.com/*
 // @grant        GM_xmlhttpRequest
@@ -441,9 +441,9 @@ ${PROPS}
   #ytmnp .np-album{display:none}
   #ytmnp .np-art{width:min(50cqh,80cqw)}
 }
-/* iPad-like shapes (4:3 up to 16:10): the player stacks vertically, so give the spare width to the queue
-   and pull the two closer together */
-@media (min-aspect-ratio:1/1) and (max-aspect-ratio:8/5){
+/* iPad-like and near-square shapes (aspect 0.8 up to 16:10; the queue is on the right and the player stacks
+   vertically): give the spare width to the queue and pull the two closer together */
+@media (min-aspect-ratio:801/1000) and (max-aspect-ratio:8/5){
   #ytmnp{--qw:clamp(320px,34vw,470px)}
   #ytmnp .np-stage{padding-left:3vw}
   #ytmnp.np-with-queue .np-stage{padding-right:calc(var(--qw) + 1vw)}
@@ -451,11 +451,11 @@ ${PROPS}
 }
 /* End of the queue, at rest: the empty panel slides away and the player glides to the true centre. The block is
    shifted sideways (half the queue's extra right padding) rather than re-laid out, so stacked layouts stay stacked. */
-@media (min-aspect-ratio:1/1){
+@media (min-aspect-ratio:801/1000){
   #ytmnp.np-with-queue.np-idle.np-noup .np-center{transform:translateX(calc((var(--qw) - 1vw) / 2))}
   #ytmnp.np-with-queue.np-idle.np-noup .np-queue{opacity:0;transform:translateX(60px)}
 }
-@media (min-aspect-ratio:1/1) and (max-aspect-ratio:8/5){
+@media (min-aspect-ratio:801/1000) and (max-aspect-ratio:8/5){
   #ytmnp.np-with-queue.np-idle.np-noup .np-center{transform:translateX(calc((var(--qw) - 2vw) / 2))}
 }
 @media (max-width:900px){#ytmnp.np-with-queue .np-stage{padding-right:5vw}#ytmnp .np-queue{display:none}
