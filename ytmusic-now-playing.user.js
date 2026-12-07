@@ -7,7 +7,7 @@
 // @downloadURL  https://raw.githubusercontent.com/schultzisaiah/ytmusic-now-playing/main/ytmusic-now-playing.user.js
 // @updateURL    https://raw.githubusercontent.com/schultzisaiah/ytmusic-now-playing/main/ytmusic-now-playing.user.js
 // @license      MIT
-// @version      3.5.2
+// @version      3.5.3
 // @description  A full-screen, album-art-driven "now playing" screen for YouTube Music in a Material 3 Expressive style: dynamic color from the cover, shape-morphing controls, wavy progress, spectrum analyzer and up-next queue. Press \ or click the monitor icon in the player bar.
 // @match        https://music.youtube.com/*
 // @grant        GM_xmlhttpRequest
@@ -336,6 +336,7 @@ ${PROPS}
   transition:opacity 1.2s ease,transform .9s var(--spring-soft),background-color 1s ease,border-radius .5s var(--spring),width .9s var(--spring-soft),height .9s var(--spring-soft)}
 #ytmnp .np-qhead{transform-origin:left center}
 #ytmnp.np-idle .np-qhead{opacity:.55;transform:scale(.82)}
+#ytmnp.np-idle .np-qscroll.np-noup .np-qhead{opacity:0}
 #ytmnp.np-idle .np-ap{opacity:0;transform:translateX(12px) scale(.9);pointer-events:none}
 #ytmnp.np-idle .np-qitem:not(.np-past){background:transparent;padding-top:6px;padding-bottom:6px;
   opacity:clamp(0,calc(.86 - var(--i,0) * .15),1)}
@@ -1230,6 +1231,7 @@ ${PROPS}
     if (!q.length) out.push(h('li', { class: 'np-qempty', text: ap ? 'Nothing queued' : 'End of your queue. Turn on Autoplay to keep the music going.' }));
     else if (!ap) out.push(h('li', { class: 'np-qempty', text: 'End of your queue. Autoplay is off.' }));
     E.qlist.replaceChildren(...out);
+    E.qscroll.classList.toggle('np-noup', !q.length); // nothing up next: the heading also fades out when idle
     settleQueue(before, scrolled, snap);
   }
   function settleQueue(before, scrolled, snap) {
