@@ -7,7 +7,7 @@
 // @downloadURL  https://raw.githubusercontent.com/schultzisaiah/ytmusic-now-playing/main/ytmusic-now-playing.user.js
 // @updateURL    https://raw.githubusercontent.com/schultzisaiah/ytmusic-now-playing/main/ytmusic-now-playing.user.js
 // @license      MIT
-// @version      3.7.3
+// @version      3.8.0
 // @description  A full-screen, album-art-driven "now playing" screen for YouTube Music in a Material 3 Expressive style: dynamic color from the cover, shape-morphing controls, wavy progress, spectrum analyzer and up-next queue. Press \ or click the monitor icon in the player bar.
 // @match        https://music.youtube.com/*
 // @grant        GM_xmlhttpRequest
@@ -285,10 +285,14 @@ ${PROPS}
 #ytmnp .np-qb{font-size:13.5px;color:var(--on-sv);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
 #ytmnp .np-qd{font-size:13px;font-weight:500;color:var(--on-sv);font-variant-numeric:tabular-nums;transition:opacity .2s ease}
 /* row end: duration, swapped for quick actions on hover */
-#ytmnp .np-qend{display:grid;justify-items:end;align-items:center}
-#ytmnp .np-qend>*{grid-area:1/1}
-#ytmnp .np-qact{display:flex;gap:4px;opacity:0;pointer-events:none;transform:translateX(8px);transition:opacity .18s ease,transform .45s var(--spring)}
-#ytmnp .np-qitem:hover .np-qact{opacity:1;pointer-events:auto;transform:none}
+#ytmnp .np-qitem{position:relative}
+#ytmnp .np-qend{display:flex;justify-content:flex-end;align-items:center}
+/* quick actions float over the row's end (with a soft fade behind them), so they never take width from titles */
+#ytmnp .np-qact{position:absolute;right:10px;top:50%;display:flex;gap:4px;padding-left:28px;border-radius:0 18px 18px 0;
+  background:linear-gradient(to right,transparent,var(--s3) 26px);
+  opacity:0;pointer-events:none;transform:translate(8px,-50%);transition:opacity .18s ease,transform .45s var(--spring)}
+#ytmnp .np-qitem.np-current .np-qact{background:linear-gradient(to right,transparent,color-mix(in srgb,var(--p) 26%,var(--s1)) 26px)}
+#ytmnp .np-qitem:hover .np-qact{opacity:1;pointer-events:auto;transform:translate(0,-50%)}
 #ytmnp .np-qitem:hover .np-qend .np-qd{opacity:0;transition:opacity .12s ease}
 #ytmnp .np-qbtn{appearance:none;border:0;padding:0;width:34px;height:34px;border-radius:17px;display:grid;place-items:center;cursor:pointer;
   color:inherit;background:color-mix(in srgb,currentColor 12%,transparent);transition:border-radius .45s var(--spring),background-color .2s ease}
@@ -436,6 +440,14 @@ ${PROPS}
 @container stage (aspect-ratio < 1.3) and (max-height:600px){
   #ytmnp .np-album{display:none}
   #ytmnp .np-art{width:min(50cqh,80cqw)}
+}
+/* iPad-like shapes (4:3 up to 16:10): the player stacks vertically, so give the spare width to the queue
+   and pull the two closer together */
+@media (min-aspect-ratio:1/1) and (max-aspect-ratio:8/5){
+  #ytmnp{--qw:clamp(320px,34vw,470px)}
+  #ytmnp .np-stage{padding-left:3vw}
+  #ytmnp.np-with-queue .np-stage{padding-right:calc(var(--qw) + 1vw)}
+  #ytmnp .np-queue{padding-right:24px;padding-left:8px}
 }
 @media (max-width:900px){#ytmnp.np-with-queue .np-stage{padding-right:5vw}#ytmnp .np-queue{display:none}}
 @media (max-aspect-ratio:1/1){#ytmnp .np-stage{padding-bottom:20vh}#ytmnp .np-deco.a{left:-40vh}}
