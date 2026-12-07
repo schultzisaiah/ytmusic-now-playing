@@ -7,7 +7,7 @@
 // @downloadURL  https://raw.githubusercontent.com/schultzisaiah/ytmusic-now-playing/main/ytmusic-now-playing.user.js
 // @updateURL    https://raw.githubusercontent.com/schultzisaiah/ytmusic-now-playing/main/ytmusic-now-playing.user.js
 // @license      MIT
-// @version      3.7.2
+// @version      3.7.3
 // @description  A full-screen, album-art-driven "now playing" screen for YouTube Music in a Material 3 Expressive style: dynamic color from the cover, shape-morphing controls, wavy progress, spectrum analyzer and up-next queue. Press \ or click the monitor icon in the player bar.
 // @match        https://music.youtube.com/*
 // @grant        GM_xmlhttpRequest
@@ -54,7 +54,6 @@
   }
   const toPolygon = (pts) => 'polygon(' + pts.map((p) => (p[0] * 100).toFixed(2) + '% ' + (p[1] * 100).toFixed(2) + '%').join(',') + ')';
   const toPath = (pts) => 'M' + pts.map((p) => (p[0] * 100).toFixed(2) + ' ' + (p[1] * 100).toFixed(2)).join('L') + 'Z';
-  const COOKIE_SMALL = toPolygon(blob(9, 0.06, 0, 90));
 
   /* ------------------------------------------------------------ icons (no innerHTML: YT Music enforces Trusted Types) */
   const NS = 'http://www.w3.org/2000/svg';
@@ -258,7 +257,7 @@ ${PROPS}
 #ytmnp .np-qdiv svg{width:18px;height:18px;fill:currentColor;flex:0 0 auto}
 #ytmnp .np-qdiv small{font-size:12px;font-weight:500;color:var(--on-sv)}
 #ytmnp .np-qdiv::after{content:"";flex:1 1 auto;height:2px;border-radius:1px;margin-left:4px;background:color-mix(in srgb,var(--t) 40%,transparent)}
-#ytmnp .np-qitem.np-auto:not(.np-next) .np-qtext,#ytmnp .np-qitem.np-auto:not(.np-next) img{opacity:.75}
+#ytmnp .np-qitem.np-auto .np-qtext,#ytmnp .np-qitem.np-auto img{opacity:.75}
 /* one scroller holds "Previously played" (above) and "Up next"; it rests on Up next with a sliver of history peeking */
 #ytmnp .np-qscroll{position:relative;flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none;
   display:flex;flex-direction:column;gap:14px;padding-bottom:40vh;
@@ -280,7 +279,6 @@ ${PROPS}
 #ytmnp .np-qitem:hover{border-radius:26px;background:var(--s3)}
 #ytmnp .np-qitem img,#ytmnp .np-qph{width:52px;height:52px;border-radius:14px;object-fit:cover;background:var(--s3);display:block;
   transition:border-radius .5s var(--spring)}
-#ytmnp .np-qitem.np-next img{clip-path:${COOKIE_SMALL};border-radius:0}
 #ytmnp .np-qitem:hover img{border-radius:26px}
 #ytmnp .np-qtext{min-width:0}
 #ytmnp .np-qt{font-size:16px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -357,9 +355,8 @@ ${PROPS}
 #ytmnp.np-idle .np-ap{opacity:0;transform:translateX(12px) scale(.9);pointer-events:none}
 #ytmnp.np-idle .np-qitem:not(.np-past){background:transparent;padding-top:6px;padding-bottom:6px;
   opacity:clamp(0,calc(.86 - var(--i,0) * .15),1)}
-#ytmnp.np-idle .np-qitem.np-next{opacity:1}
-#ytmnp.np-idle .np-qitem.np-auto:not(.np-next) .np-qtext,#ytmnp.np-idle .np-qitem.np-auto:not(.np-next) img{opacity:1}
-#ytmnp.np-idle .np-qitem:not(.np-next):not(.np-past) img,#ytmnp.np-idle .np-qitem:not(.np-next):not(.np-past) .np-qph{width:40px;height:40px;border-radius:20px}
+#ytmnp.np-idle .np-qitem.np-auto .np-qtext,#ytmnp.np-idle .np-qitem.np-auto img{opacity:1}
+#ytmnp.np-idle .np-qitem:not(.np-past) img,#ytmnp.np-idle .np-qitem:not(.np-past) .np-qph{width:40px;height:40px;border-radius:20px}
 #ytmnp.np-idle .np-qitem .np-qd{opacity:0}
 #ytmnp.np-idle .np-qdiv{opacity:clamp(0,calc(.8 - var(--i,0) * .15),1)}
 #ytmnp.np-idle .np-qdiv span,#ytmnp.np-idle .np-qdiv small{opacity:0}
@@ -1273,7 +1270,6 @@ ${PROPS}
         out.push(dv);
       }
       const cls = ['np-qitem'];
-      if (i === 0) cls.push('np-next');
       if (i === 0 || startsAuto) cls.push('np-gfirst');
       if (i === q.length - 1 || (!it.auto && q[i + 1] && q[i + 1].auto)) cls.push('np-glast');
       if (it.auto) cls.push('np-auto');
