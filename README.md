@@ -29,6 +29,7 @@ It's a single [Tampermonkey](https://www.tampermonkey.net/) userscript with no b
 
 **🫧 Material 3 Expressive design**
 - The album art sits in a slowly rotating scalloped **cookie** shape whose scallops smooth out on each beat, as if the art were pushing outward. Press `S` for **rounded square** or **circle**, and the cover morphs smoothly between shapes.
+- **Thumbs up / down** next to the controls stay in sync with YouTube Music, including likes you make anywhere else, like your phone or the player bar. A liked song's button fills in and pops. Note that disliking a song makes YouTube Music skip it, as usual.
 - The play button morphs between a rounded square (playing) and a pill (paused), and buttons squish with a springy feel when pressed.
 - The **wavy progress bar** ripples while playing and flattens out when paused.
 - Set in Google Sans Flex with its rounded style, plus a floating toolbar and segmented up-next list.
@@ -83,6 +84,7 @@ Tampermonkey checks this repo for updates automatically.
 | `V` | Visualizer: Bars → Wave → Off |
 | `S` | Album art shape: Cookie → Rounded → Circle |
 | `Q` | Show / hide Up next |
+| `+` / `-` | Like / dislike the current song (press again to undo) |
 | `A` | Turn Autoplay on / off |
 | `T` | Turn auto-open (screen saver) on / off |
 | `Esc` | Close |
@@ -105,7 +107,7 @@ Your visualizer, shape and queue choices are remembered between visits.
 
 This script depends on parts of YouTube Music's page that Google can change at any time. Instead of breaking loudly, it checks itself:
 
-- About ten quick checks (track info, album art, controls, timing, queue, reordering, Remove, Autoplay switch, visualizer audio, open button) run on load, whenever the screen opens, and every 30 seconds. A feature is only flagged after failing twice in a row, or when a real action you take doesn't work.
+- About a dozen quick checks (track info, album art, controls, timing, queue, reordering, Remove, like and dislike, Autoplay switch, visualizer audio, open button) run on load, whenever the screen opens, and every 30 seconds. A feature is only flagged after failing twice in a row, or when a real action you take doesn't work.
 - A flagged feature is **switched off on its own**, and everything else keeps working. For example, if reordering stops working, dragging is turned off and Play next falls back to YouTube Music's song menu.
 - The only signs are a small **⚠ button** in the toolbar, a dot on the player-bar icon, and one gentle message per session. The ⚠ panel lists what's affected, has a **Check again** button, and has a **Report on GitHub** button that opens a pre-filled issue.
 - If the player-bar icon's spot disappears, a small floating button appears instead, so the screen can always be opened.

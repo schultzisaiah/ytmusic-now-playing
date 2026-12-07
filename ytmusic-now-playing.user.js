@@ -7,7 +7,7 @@
 // @downloadURL  https://raw.githubusercontent.com/schultzisaiah/ytmusic-now-playing/main/ytmusic-now-playing.user.js
 // @updateURL    https://raw.githubusercontent.com/schultzisaiah/ytmusic-now-playing/main/ytmusic-now-playing.user.js
 // @license      MIT
-// @version      3.6.3
+// @version      3.7.0
 // @description  A full-screen, album-art-driven "now playing" screen for YouTube Music in a Material 3 Expressive style: dynamic color from the cover, shape-morphing controls, wavy progress, spectrum analyzer and up-next queue. Press \ or click the monitor icon in the player bar.
 // @match        https://music.youtube.com/*
 // @grant        GM_xmlhttpRequest
@@ -69,6 +69,10 @@
     queue: 'M15 6H3v2h12V6zm0 4H3v2h12v-2zM3 16h8v-2H3v2zM17 6v8.18c-.31-.11-.65-.18-1-.18-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3V8h3V6h-5z',
     viz: 'M10 20h4V4h-4v16zm-6 0h4v-8H4v8zM16 9v11h4V9h-4z',
     shape: 'M12 2l-5.5 9h11L12 2zm5.5 11a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9zM3 13.5h8v8H3v-8z',
+    likeOn: 'M1 21h4V9H1v12zm22-11c0-1.1-.9-2-2-2h-6.31l.95-4.57.03-.32c0-.41-.17-.79-.44-1.06L14.17 1 7.59 7.59C7.22 7.95 7 8.45 7 9v10c0 1.1.9 2 2 2h9c.83 0 1.54-.5 1.84-1.22l3.02-7.05c.09-.23.14-.47.14-.73v-2z',
+    likeOff: 'M9 21h9c.83 0 1.54-.5 1.84-1.22l3.02-7.05c.09-.23.14-.47.14-.73v-2c0-1.1-.9-2-2-2h-6.31l.95-4.57.03-.32c0-.41-.17-.79-.44-1.06L14.17 1 7.58 7.59C7.22 7.95 7 8.45 7 9v10c0 1.1.9 2 2 2zM9 9l4.34-4.34L12 10h9v2l-3 7H9V9zM1 9h4v12H1z',
+    dislikeOn: 'M15 3H6c-.83 0-1.54.5-1.84 1.22l-3.02 7.05c-.09.23-.14.47-.14.73v2c0 1.1.9 2 2 2h6.31l-.95 4.57-.03.32c0 .41.17.79.44 1.06L9.83 23l6.59-6.59c.36-.36.58-.86.58-1.41V5c0-1.1-.9-2-2-2zm4 0v12h4V3h-4z',
+    dislikeOff: 'M15 3H6c-.83 0-1.54.5-1.84 1.22l-3.02 7.05c-.09.23-.14.47-.14.73v2c0 1.1.9 2 2 2h6.31l-.95 4.57-.03.32c0 .41.17.79.44 1.06L9.83 23l6.59-6.59c.36-.36.58-.86.58-1.41V5c0-1.1-.9-2-2-2zm0 12-4.34 4.34L12 14H3v-2l3-7h9v10zm4-12h4v12h-4z',
     drag: 'M11 18c0 1.1-.9 2-2 2s-2-.9-2-2 .9-2 2-2 2 .9 2 2zm-2-8c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0-6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm6 4c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm0 2c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0 6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z',
     playNext: 'M3 6h12v2H3zm0 4h12v2H3zm0 4h8v2H3zm11 0v6l5-3z',
     remove: 'M7 11v2h10v-2H7zm5-9C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8z',
@@ -198,6 +202,18 @@ ${PROPS}
 #ytmnp .np-controls .np-btn svg{width:calc(var(--b)*.42);height:calc(var(--b)*.42)}
 #ytmnp .np-controls .np-btn:hover{background:color-mix(in srgb,var(--sc),var(--on-sc) 10%)}
 #ytmnp .np-controls .np-btn:active{width:calc(var(--b)*1.2);border-radius:calc(var(--b)*.25)}
+#ytmnp .np-rate{display:flex;gap:6px;margin-left:calc(var(--b)*.3)}
+#ytmnp .np-rate[hidden]{display:none}
+#ytmnp .np-controls .np-rate .np-btn{width:calc(var(--b)*.78);height:calc(var(--b)*.78);border-radius:calc(var(--b)*.39);background:transparent;
+  color:var(--on-sv);box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--on-sv) 35%,transparent)}
+#ytmnp .np-controls .np-rate .np-btn svg{width:calc(var(--b)*.34);height:calc(var(--b)*.34)}
+#ytmnp .np-controls .np-rate .np-btn:hover{background:color-mix(in srgb,var(--on-s) 10%,transparent)}
+#ytmnp .np-controls .np-rate .np-btn:active{width:calc(var(--b)*.92);border-radius:calc(var(--b)*.2)}
+#ytmnp .np-controls .np-rate .np-btn.np-on{background:var(--tc);color:var(--on-tc);box-shadow:none;border-radius:calc(var(--b)*.24)}
+#ytmnp .np-controls .np-rate .np-btn.np-pop svg{animation:ytmnp-thumb .7s var(--spring)}
+#ytmnp .np-controls .np-rate .np-btn.np-pop.np-dis svg{animation-name:ytmnp-thumb-down}
+@keyframes ytmnp-thumb{0%{transform:scale(.6) rotate(-18deg)}60%{transform:scale(1.25) rotate(-10deg)}100%{transform:none}}
+@keyframes ytmnp-thumb-down{0%{transform:scale(.6) translateY(-3px)}60%{transform:scale(1.15) translateY(3px)}100%{transform:none}}
 #ytmnp .np-controls .np-play{width:calc(var(--b)*1.55);height:calc(var(--b)*1.22);border-radius:calc(var(--b)*.39);background:var(--p);color:var(--on-p)}
 #ytmnp .np-controls .np-play svg{width:calc(var(--b)*.53);height:calc(var(--b)*.53)}
 #ytmnp .np-controls .np-play:hover{background:color-mix(in srgb,var(--p),var(--on-p) 10%)}
@@ -474,11 +490,14 @@ ${PROPS}
     E.cur = rollEl(); E.dur = rollEl();
     E.play = btn('play', 'Play / pause', playPause, 'np-play');
     E.prevBtn = btn('prev', 'Previous', prev); E.nextBtn = btn('next', 'Next', next);
+    E.dislikeBtn = btn('dislikeOff', 'Dislike', () => rate('DISLIKE'), 'np-dis');
+    E.likeBtn = btn('likeOff', 'Like', () => rate('LIKE'));
+    E.rate = h('div', { class: 'np-rate' }, E.dislikeBtn, E.likeBtn);
 
     E.meta = h('div', { class: 'np-meta' },
       E.title, E.artist, E.album,
       h('div', { class: 'np-progress' }, E.pcan, h('div', { class: 'np-times' }, E.cur, E.dur)),
-      h('div', { class: 'np-controls' }, E.prevBtn, E.play, E.nextBtn));
+      h('div', { class: 'np-controls' }, E.prevBtn, E.play, E.nextBtn, E.rate));
 
     E.qlist = h('ol', { class: 'np-qlist' });
     E.plist = h('ol', { class: 'np-plist' });
@@ -860,7 +879,47 @@ ${PROPS}
     for (const el of [E.title, E.artist, E.album]) { el.classList.remove('np-out', 'np-in'); void el.offsetWidth; el.classList.add('np-in'); }
   }
 
+  /* Thumbs up/down mirror YT Music's own like buttons in the player bar. State comes from the renderer's
+     like-status attribute (LIKE / DISLIKE / INDIFFERENT), which doesn't depend on the page language; the two
+     buttons are used by position (like first, dislike second). Note: disliking a song makes YT Music skip it. */
+  const likeRenderer = () => $('ytmusic-player-bar ytmusic-like-button-renderer');
+  function likeStatus() { const r = likeRenderer(); return r ? r.getAttribute('like-status') || (r.data && r.data.likeStatus) || 'INDIFFERENT' : null; }
+  function syncRating(pop) {
+    const st = likeStatus();
+    E.rate.hidden = !feat('like') || st == null;
+    if (st === S.likeSt && !pop) return;
+    S.likeSt = st;
+    const liked = st === 'LIKE', disliked = st === 'DISLIKE';
+    E.likeBtn.classList.toggle('np-on', liked); E.dislikeBtn.classList.toggle('np-on', disliked);
+    setIcon(E.likeBtn, liked ? 'likeOn' : 'likeOff'); setIcon(E.dislikeBtn, disliked ? 'dislikeOn' : 'dislikeOff');
+    E.likeBtn.setAttribute('aria-pressed', String(liked)); E.dislikeBtn.setAttribute('aria-pressed', String(disliked));
+    setTip(E.likeBtn, { label: liked ? 'Liked' : 'Like', key: '+', place: 'above', state: liked ? 'In your Liked music. Click to remove' : 'Add to your Liked music' });
+    setTip(E.dislikeBtn, { label: disliked ? 'Disliked' : 'Dislike', key: '-', place: 'above', state: disliked ? 'Click to undo' : 'YouTube Music will skip it and play less like it' });
+    if (pop) { const b = pop === 'LIKE' ? E.likeBtn : E.dislikeBtn; b.classList.remove('np-pop'); void b.offsetWidth; b.classList.add('np-pop'); }
+  }
+  function rate(which) {
+    const r = likeRenderer();
+    const btns = r ? [...r.querySelectorAll('button')] : [];
+    const b = which === 'LIKE' ? btns[0] : btns[1];
+    if (!b) { report('like', false, "Couldn't find YouTube Music's like buttons."); toast("Couldn't do that. YouTube Music may have changed (see the ⚠ button)", 4000); return; }
+    const before = likeStatus();
+    b.click();
+    if (before !== which) { // optimistic: show the new state and pop right away
+      S.likeSt = null;
+      const fake = which;
+      E.likeBtn.classList.toggle('np-on', fake === 'LIKE'); E.dislikeBtn.classList.toggle('np-on', fake === 'DISLIKE');
+      setIcon(E.likeBtn, fake === 'LIKE' ? 'likeOn' : 'likeOff'); setIcon(E.dislikeBtn, fake === 'DISLIKE' ? 'dislikeOn' : 'dislikeOff');
+      const pb = fake === 'LIKE' ? E.likeBtn : E.dislikeBtn; pb.classList.remove('np-pop'); void pb.offsetWidth; pb.classList.add('np-pop');
+    }
+    setTimeout(() => {
+      if (likeStatus() === before) report('like', false, "YouTube Music didn't register a like/dislike.");
+      else report('like', true, '', true);
+      S.likeSt = null; syncRating();
+    }, 1200);
+  }
+
   function refreshTrack(force) {
+    syncRating();
     const t = readTrack();
     const key = t.title + '|' + t.artist + '|' + t.art;
     if (!force && key === S.trackKey) return;
@@ -1429,6 +1488,7 @@ ${PROPS}
     { id: 'reorder', name: 'Reordering and Play next', fix: 'Dragging is turned off. Play next uses the song menu where possible.',
       test: () => { const q = queueEl(); return !!(q && q.querySelector('#contents') && Array.isArray(q.data)); } },
     { id: 'menu', name: 'Remove from queue', fix: 'The Remove button is hidden.', test: () => !!$('ytmusic-player-queue-item ytmusic-menu-renderer') },
+    { id: 'like', name: 'Like and dislike', fix: 'The thumbs buttons are hidden.', test: () => { const r = likeRenderer(); return !!(r && r.querySelectorAll('button').length >= 2); } },
     { id: 'autoplay', name: 'Autoplay switch', fix: 'The switch is hidden; suggestions are still shown when YouTube Music plays them.', test: () => !!apToggle() },
     { id: 'audio', name: 'Visualizer audio', fix: 'The visualizer stays flat; everything else works.', test: () => !S.audioFailed },
   ];
@@ -1838,6 +1898,8 @@ ${PROPS}
       case ' ': case 'k': case 'K': playPause(); break;
       case 'ArrowRight': case 'n': case 'N': next(); break;
       case 'ArrowLeft': case 'p': case 'P': prev(); break;
+      case '+': case '=': if (feat('like')) rate('LIKE'); break;
+      case '-': case '_': if (feat('like')) rate('DISLIKE'); break;
       default: handled = false;
     }
     if (handled) { e.preventDefault(); e.stopImmediatePropagation(); poke(); }
