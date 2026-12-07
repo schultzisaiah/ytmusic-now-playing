@@ -49,6 +49,7 @@ It's a single [Tampermonkey](https://www.tampermonkey.net/) userscript with no b
 - Shows the next tracks from your queue. Click one to play it.
 - **Drag to reorder** your own queue, just like YouTube Music's own queue. Already-played songs, the **Now playing** song and upcoming songs form one list, so you can drag anything anywhere, including past or onto the current song. The row lifts, the others spring into each other's spots, the list scrolls near its edges, and everything glides into its new section afterwards.
 - Hover a row for quick actions: **Play next** and **Remove from queue**. Already-played songs get Play next too.
+- At the end of your queue, the idle screen slides the empty panel away and glides the player to the centre of the screen, then back when you move the mouse.
 - Scroll up for **Previously played**, the tracks before the current one, followed by the highlighted **Now playing** row. Click a played song to play it again, or the Now playing row to pause or resume. The panel rests on Up next with the last played track peeking above, and scrolls back there when the screen goes idle.
 - An **Autoplay switch** mirrors YouTube Music's own setting, and flipping it here changes it there too (or press `A`).
 - An **✨ Autoplay · suggested** divider marks where your own queue ends and YouTube's suggestions begin. When Autoplay is off, suggestions are hidden and the list shows where your queue ends.

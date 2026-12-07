@@ -7,7 +7,7 @@
 // @downloadURL  https://raw.githubusercontent.com/schultzisaiah/ytmusic-now-playing/main/ytmusic-now-playing.user.js
 // @updateURL    https://raw.githubusercontent.com/schultzisaiah/ytmusic-now-playing/main/ytmusic-now-playing.user.js
 // @license      MIT
-// @version      3.8.0
+// @version      3.9.0
 // @description  A full-screen, album-art-driven "now playing" screen for YouTube Music in a Material 3 Expressive style: dynamic color from the cover, shape-morphing controls, wavy progress, spectrum analyzer and up-next queue. Press \ or click the monitor icon in the player bar.
 // @match        https://music.youtube.com/*
 // @grant        GM_xmlhttpRequest
@@ -163,7 +163,7 @@ ${PROPS}
 /* ---- stage */
 #ytmnp .np-stage{position:absolute;inset:0;padding:7vh 5vw 9vh;container:stage/size;translate:var(--bx,0) var(--by,0);transition:padding .8s var(--spring-soft),translate 20s linear}
 #ytmnp.np-with-queue .np-stage{padding-right:calc(var(--qw) + 4vw)}
-#ytmnp .np-center{width:100%;height:100%;display:flex;align-items:center;justify-content:center;gap:5cqw}
+#ytmnp .np-center{width:100%;height:100%;display:flex;align-items:center;justify-content:center;gap:5cqw;transition:transform 1.2s cubic-bezier(.3,.7,.2,1)}
 
 #ytmnp .np-art{position:relative;flex:0 0 auto;width:min(66cqh,44cqw);aspect-ratio:1/1;will-change:transform}
 #ytmnp .np-glow{position:absolute;inset:6%;border-radius:50%;background:var(--p);filter:blur(80px);opacity:.38}
@@ -449,7 +449,17 @@ ${PROPS}
   #ytmnp.np-with-queue .np-stage{padding-right:calc(var(--qw) + 1vw)}
   #ytmnp .np-queue{padding-right:24px;padding-left:8px}
 }
-@media (max-width:900px){#ytmnp.np-with-queue .np-stage{padding-right:5vw}#ytmnp .np-queue{display:none}}
+/* End of the queue, at rest: the empty panel slides away and the player glides to the true centre. The block is
+   shifted sideways (half the queue's extra right padding) rather than re-laid out, so stacked layouts stay stacked. */
+@media (min-aspect-ratio:1/1){
+  #ytmnp.np-with-queue.np-idle.np-noup .np-center{transform:translateX(calc((var(--qw) - 1vw) / 2))}
+  #ytmnp.np-with-queue.np-idle.np-noup .np-queue{opacity:0;transform:translateX(60px)}
+}
+@media (min-aspect-ratio:1/1) and (max-aspect-ratio:8/5){
+  #ytmnp.np-with-queue.np-idle.np-noup .np-center{transform:translateX(calc((var(--qw) - 2vw) / 2))}
+}
+@media (max-width:900px){#ytmnp.np-with-queue .np-stage{padding-right:5vw}#ytmnp .np-queue{display:none}
+  #ytmnp.np-with-queue.np-idle.np-noup .np-center{transform:none}}
 @media (max-aspect-ratio:1/1){#ytmnp .np-stage{padding-bottom:20vh}#ytmnp .np-deco.a{left:-40vh}}
 /* portrait screens: the queue moves under the player as a full-width band */
 @media (max-aspect-ratio:4/5){
@@ -1297,6 +1307,7 @@ ${PROPS}
     else if (!ap) out.push(h('li', { class: 'np-qempty', text: 'End of your queue. Autoplay is off.' }));
     E.qlist.replaceChildren(...out);
     E.qscroll.classList.toggle('np-noup', !q.length); // nothing up next: the heading also fades out when idle
+    E.root.classList.toggle('np-noup', !q.length);      // ...and the player glides to the centre (see CSS)
     settleQueue(before, scrolled, snap);
   }
   function settleQueue(before, scrolled, snap) {
