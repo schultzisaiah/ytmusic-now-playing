@@ -7,7 +7,7 @@
 // @downloadURL  https://raw.githubusercontent.com/schultzisaiah/ytmusic-now-playing/main/ytmusic-now-playing.user.js
 // @updateURL    https://raw.githubusercontent.com/schultzisaiah/ytmusic-now-playing/main/ytmusic-now-playing.user.js
 // @license      MIT
-// @version      3.7.0
+// @version      3.7.1
 // @description  A full-screen, album-art-driven "now playing" screen for YouTube Music in a Material 3 Expressive style: dynamic color from the cover, shape-morphing controls, wavy progress, spectrum analyzer and up-next queue. Press \ or click the monitor icon in the player bar.
 // @match        https://music.youtube.com/*
 // @grant        GM_xmlhttpRequest
@@ -197,21 +197,22 @@ ${PROPS}
 #ytmnp .np-btn{appearance:none;border:0;padding:0;margin:0;display:grid;place-items:center;cursor:pointer;flex:0 0 auto;
   transition:border-radius .55s var(--spring),width .55s var(--spring),background-color .25s ease,color .25s ease}
 #ytmnp .np-btn svg{fill:currentColor}
-#ytmnp .np-controls{--b:clamp(46px,9cqh,72px);display:flex;align-items:center;gap:8px;margin-top:1cqh;transition:opacity .6s ease}
+#ytmnp .np-controls{--b:clamp(46px,9cqh,72px);display:flex;align-items:center;justify-content:center;gap:8px;width:min(100%,640px);margin-top:1cqh;transition:opacity .6s ease}
 #ytmnp .np-controls .np-btn{height:var(--b);width:var(--b);border-radius:calc(var(--b)/2);background:var(--sc);color:var(--on-sc)}
 #ytmnp .np-controls .np-btn svg{width:calc(var(--b)*.42);height:calc(var(--b)*.42)}
 #ytmnp .np-controls .np-btn:hover{background:color-mix(in srgb,var(--sc),var(--on-sc) 10%)}
 #ytmnp .np-controls .np-btn:active{width:calc(var(--b)*1.2);border-radius:calc(var(--b)*.25)}
-#ytmnp .np-rate{display:flex;gap:6px;margin-left:calc(var(--b)*.3)}
-#ytmnp .np-rate[hidden]{display:none}
-#ytmnp .np-controls .np-rate .np-btn{width:calc(var(--b)*.78);height:calc(var(--b)*.78);border-radius:calc(var(--b)*.39);background:transparent;
+#ytmnp .np-controls .np-rt[hidden]{display:none}
+#ytmnp .np-controls .np-dis{margin-right:calc(var(--b)*.32)}
+#ytmnp .np-controls .np-like{margin-left:calc(var(--b)*.32)}
+#ytmnp .np-controls .np-btn.np-rt{width:calc(var(--b)*.78);height:calc(var(--b)*.78);border-radius:calc(var(--b)*.39);background:transparent;
   color:var(--on-sv);box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--on-sv) 35%,transparent)}
-#ytmnp .np-controls .np-rate .np-btn svg{width:calc(var(--b)*.34);height:calc(var(--b)*.34)}
-#ytmnp .np-controls .np-rate .np-btn:hover{background:color-mix(in srgb,var(--on-s) 10%,transparent)}
-#ytmnp .np-controls .np-rate .np-btn:active{width:calc(var(--b)*.92);border-radius:calc(var(--b)*.2)}
-#ytmnp .np-controls .np-rate .np-btn.np-on{background:var(--tc);color:var(--on-tc);box-shadow:none;border-radius:calc(var(--b)*.24)}
-#ytmnp .np-controls .np-rate .np-btn.np-pop svg{animation:ytmnp-thumb .7s var(--spring)}
-#ytmnp .np-controls .np-rate .np-btn.np-pop.np-dis svg{animation-name:ytmnp-thumb-down}
+#ytmnp .np-controls .np-btn.np-rt svg{width:calc(var(--b)*.34);height:calc(var(--b)*.34)}
+#ytmnp .np-controls .np-btn.np-rt:hover{background:color-mix(in srgb,var(--on-s) 10%,transparent)}
+#ytmnp .np-controls .np-btn.np-rt:active{width:calc(var(--b)*.92);border-radius:calc(var(--b)*.2)}
+#ytmnp .np-controls .np-btn.np-rt.np-on{background:var(--tc);color:var(--on-tc);box-shadow:none;border-radius:calc(var(--b)*.24)}
+#ytmnp .np-controls .np-btn.np-rt.np-pop svg{animation:ytmnp-thumb .7s var(--spring)}
+#ytmnp .np-controls .np-btn.np-rt.np-pop.np-dis svg{animation-name:ytmnp-thumb-down}
 @keyframes ytmnp-thumb{0%{transform:scale(.6) rotate(-18deg)}60%{transform:scale(1.25) rotate(-10deg)}100%{transform:none}}
 @keyframes ytmnp-thumb-down{0%{transform:scale(.6) translateY(-3px)}60%{transform:scale(1.15) translateY(3px)}100%{transform:none}}
 #ytmnp .np-controls .np-play{width:calc(var(--b)*1.55);height:calc(var(--b)*1.22);border-radius:calc(var(--b)*.39);background:var(--p);color:var(--on-p)}
@@ -433,7 +434,7 @@ ${PROPS}
   #ytmnp .np-artist{font-size:clamp(16px,min(4.4cqw,3.6cqh),34px)}
   #ytmnp .np-album{font-size:clamp(13px,min(2.6cqw,2.2cqh),18px)}
   #ytmnp .np-progress{width:min(100%,560px);margin-top:1cqh}
-  #ytmnp .np-controls{--b:clamp(44px,7.4cqh,68px)}
+  #ytmnp .np-controls{--b:clamp(44px,7.4cqh,68px);width:min(100%,560px)}
 }
 @container stage (aspect-ratio < 1.3) and (max-height:600px){
   #ytmnp .np-album{display:none}
@@ -490,14 +491,13 @@ ${PROPS}
     E.cur = rollEl(); E.dur = rollEl();
     E.play = btn('play', 'Play / pause', playPause, 'np-play');
     E.prevBtn = btn('prev', 'Previous', prev); E.nextBtn = btn('next', 'Next', next);
-    E.dislikeBtn = btn('dislikeOff', 'Dislike', () => rate('DISLIKE'), 'np-dis');
-    E.likeBtn = btn('likeOff', 'Like', () => rate('LIKE'));
-    E.rate = h('div', { class: 'np-rate' }, E.dislikeBtn, E.likeBtn);
+    E.dislikeBtn = btn('dislikeOff', 'Dislike', () => rate('DISLIKE'), 'np-rt np-dis');
+    E.likeBtn = btn('likeOff', 'Like', () => rate('LIKE'), 'np-rt np-like');
 
     E.meta = h('div', { class: 'np-meta' },
       E.title, E.artist, E.album,
       h('div', { class: 'np-progress' }, E.pcan, h('div', { class: 'np-times' }, E.cur, E.dur)),
-      h('div', { class: 'np-controls' }, E.prevBtn, E.play, E.nextBtn, E.rate));
+      h('div', { class: 'np-controls' }, E.dislikeBtn, E.prevBtn, E.play, E.nextBtn, E.likeBtn));
 
     E.qlist = h('ol', { class: 'np-qlist' });
     E.plist = h('ol', { class: 'np-plist' });
@@ -886,7 +886,7 @@ ${PROPS}
   function likeStatus() { const r = likeRenderer(); return r ? r.getAttribute('like-status') || (r.data && r.data.likeStatus) || 'INDIFFERENT' : null; }
   function syncRating(pop) {
     const st = likeStatus();
-    E.rate.hidden = !feat('like') || st == null;
+    E.likeBtn.hidden = E.dislikeBtn.hidden = !feat('like') || st == null;
     if (st === S.likeSt && !pop) return;
     S.likeSt = st;
     const liked = st === 'LIKE', disliked = st === 'DISLIKE';
