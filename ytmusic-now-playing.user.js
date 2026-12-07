@@ -7,7 +7,7 @@
 // @downloadURL  https://raw.githubusercontent.com/schultzisaiah/ytmusic-now-playing/main/ytmusic-now-playing.user.js
 // @updateURL    https://raw.githubusercontent.com/schultzisaiah/ytmusic-now-playing/main/ytmusic-now-playing.user.js
 // @license      MIT
-// @version      3.5.1
+// @version      3.5.2
 // @description  A full-screen, album-art-driven "now playing" screen for YouTube Music in a Material 3 Expressive style: dynamic color from the cover, shape-morphing controls, wavy progress, spectrum analyzer and up-next queue. Press \ or click the monitor icon in the player bar.
 // @match        https://music.youtube.com/*
 // @grant        GM_xmlhttpRequest
@@ -1668,7 +1668,7 @@ ${PROPS}
     if (!S.paused && prefs.shape === 'cookie') S.shapeRot += 0.0012;
     // On the beat the scallops flatten out (the art "pushes outward" against its outline), then relax back.
     // The cover's overall size still pulses separately (see draw()).
-    S.cookieAmp = 0.04 * (1 - 0.85 * Math.min(1, Math.max(0, (S.bass - 0.5) / 0.4)));
+    S.cookieAmp = 0.04 * (1 - 0.4 * Math.min(1, Math.max(0, (S.bass - 0.5) / 0.4))); // at most 40% shallower: always a cookie
     const mt = S.shapeFrom ? clamp((now - S.shapeT0) / 800, 0, 1) : 1;
     const mix = easeOutBack(mt);
     const bt = (now - S.burstT0) / 1400;
