@@ -7,11 +7,12 @@
 // @downloadURL  https://raw.githubusercontent.com/schultzisaiah/ytmusic-now-playing/main/ytmusic-now-playing.user.js
 // @updateURL    https://raw.githubusercontent.com/schultzisaiah/ytmusic-now-playing/main/ytmusic-now-playing.user.js
 // @license      MIT
-// @version      2.6.0
+// @version      3.0.0
 // @description  A full-screen, album-art-driven "now playing" screen for YouTube Music in a Material 3 Expressive style: dynamic color from the cover, shape-morphing controls, wavy progress, spectrum analyzer and up-next queue. Press \ or click the monitor icon in the player bar.
 // @match        https://music.youtube.com/*
 // @grant        GM_xmlhttpRequest
 // @grant        unsafeWindow
+// @grant        GM_registerMenuCommand
 // @connect      googleusercontent.com
 // @connect      lh3.googleusercontent.com
 // @connect      yt3.googleusercontent.com
@@ -37,7 +38,7 @@
   const PREF_KEY = 'ytmnp:prefs';
   const MODES = [['bars', 'Bars'], ['wave', 'Wave'], ['off', 'Off']];
   const SHAPES = [['cookie', 'Cookie'], ['rounded', 'Rounded'], ['circle', 'Circle']];
-  const prefs = { mode: 'bars', shape: 'cookie', queue: true, idleMs: 3000 };
+  const prefs = { mode: 'bars', shape: 'cookie', queue: true, idleMs: 3000, autoOpen: true, autoMin: 3 };
   try { Object.assign(prefs, JSON.parse(localStorage.getItem(PREF_KEY) || '{}')); } catch (e) { /* ignore */ }
   const savePrefs = () => { try { localStorage.setItem(PREF_KEY, JSON.stringify(prefs)); } catch (e) { /* ignore */ } };
 
@@ -68,6 +69,7 @@
     queue: 'M15 6H3v2h12V6zm0 4H3v2h12v-2zM3 16h8v-2H3v2zM17 6v8.18c-.31-.11-.65-.18-1-.18-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3V8h3V6h-5z',
     viz: 'M10 20h4V4h-4v16zm-6 0h4v-8H4v8zM16 9v11h4V9h-4z',
     shape: 'M12 2l-5.5 9h11L12 2zm5.5 11a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9zM3 13.5h8v8H3v-8z',
+    timer: 'M6 2v6h.01L6 8.01 10 12l-4 4 .01.01H6V22h12v-5.99h-.01L18 16l-4-4 4-3.99-.01-.01H18V2H6zm10 14.5V20H8v-3.5l4-4 4 4zm-4-5-4-4V4h8v3.5l-4 4z',
     check: 'M9 16.17 4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z',
     sparkle: 'M19 9l1.25-2.75L23 5l-2.75-1.25L19 1l-1.25 2.75L15 5l2.75 1.25L19 9zm-7.5.5L9 4 6.5 9.5 1 12l5.5 2.5L9 20l2.5-5.5L17 12l-5.5-2.5zM19 15l-1.25 2.75L15 19l2.75 1.25L19 23l1.25-2.75L23 19l-2.75-1.25L19 15z',
     screen: 'M21 2H3c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h7v2H8v2h8v-2h-2v-2h7c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm0 14H3V4h18v12z',
@@ -146,23 +148,20 @@ ${PROPS}
 @keyframes ytmnp-spin{to{transform:rotate(360deg)}}
 #ytmnp .np-shade{position:absolute;inset:0;pointer-events:none;background:linear-gradient(to top,rgba(0,0,0,.45),rgba(0,0,0,0) 40%)}
 
-#ytmnp .np-viz{position:absolute;left:0;bottom:0;width:100%;height:34vh;pointer-events:none;opacity:.92;
+#ytmnp .np-viz{position:absolute;left:-16px;bottom:-12px;width:calc(100% + 32px);height:calc(34vh + 12px);pointer-events:none;opacity:.92;translate:var(--bx,0) var(--by,0);transition:translate 20s linear;
   -webkit-mask-image:linear-gradient(to top,#000 35%,transparent);mask-image:linear-gradient(to top,#000 35%,transparent)}
 
 /* ---- stage */
-#ytmnp .np-stage{position:absolute;inset:0;padding:7vh 5vw 9vh;container:stage/size;transition:padding .8s var(--spring-soft)}
+#ytmnp .np-stage{position:absolute;inset:0;padding:7vh 5vw 9vh;container:stage/size;translate:var(--bx,0) var(--by,0);transition:padding .8s var(--spring-soft),translate 20s linear}
 #ytmnp.np-with-queue .np-stage{padding-right:calc(var(--qw) + 4vw)}
 #ytmnp .np-center{width:100%;height:100%;display:flex;align-items:center;justify-content:center;gap:5cqw}
 
 #ytmnp .np-art{position:relative;flex:0 0 auto;width:min(66cqh,44cqw);aspect-ratio:1/1;will-change:transform}
 #ytmnp .np-glow{position:absolute;inset:6%;border-radius:50%;background:var(--p);filter:blur(80px);opacity:.38}
 #ytmnp .np-shadow{position:absolute;inset:0;filter:drop-shadow(0 34px 50px rgba(0,0,0,.55))}
-#ytmnp .np-frame{position:absolute;inset:0;overflow:hidden;background:var(--s2);border-radius:16%;
-  transition:border-radius .9s var(--spring),filter .8s ease}
+#ytmnp .np-frame{position:absolute;inset:0;overflow:hidden;background:var(--s2);transition:filter .8s ease}
 #ytmnp .np-frame img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity 1s ease}
 #ytmnp .np-frame img.on{opacity:1}
-#ytmnp[data-shape=circle] .np-frame{border-radius:50%}
-#ytmnp[data-shape=cookie] .np-frame{border-radius:0}
 #ytmnp.np-paused .np-frame{filter:saturate(.55) brightness(.78)}
 #ytmnp .np-art.np-swap .np-shadow{animation:ytmnp-pop .9s var(--spring) both}
 @keyframes ytmnp-pop{from{transform:scale(.86)}to{transform:scale(1)}}
@@ -201,7 +200,7 @@ ${PROPS}
 #ytmnp.np-paused .np-controls .np-play:active{width:calc(var(--b)*1.98);border-radius:calc(var(--b)*.28)}
 
 /* ---- top bar: clock + floating toolbar */
-#ytmnp .np-top{position:absolute;top:0;left:0;right:0;display:flex;justify-content:space-between;align-items:center;padding:26px 32px;z-index:5}
+#ytmnp .np-top{position:absolute;top:0;left:0;right:0;display:flex;justify-content:space-between;align-items:center;padding:26px 32px;z-index:5;translate:var(--bx,0) var(--by,0);transition:translate 20s linear}
 #ytmnp .np-clock{font-size:clamp(24px,2.3vw,44px);font-weight:600;letter-spacing:-.01em;color:var(--on-s);opacity:.85;
   font-variant-numeric:tabular-nums;font-variation-settings:"ROND" 100,"wdth" 110}
 #ytmnp .np-toolbar{display:flex;gap:4px;padding:6px;border-radius:30px;background:color-mix(in srgb,var(--s2) 82%,transparent);
@@ -209,14 +208,14 @@ ${PROPS}
 #ytmnp .np-toolbar .np-btn{width:48px;height:48px;border-radius:24px;background:transparent;color:var(--on-sv)}
 #ytmnp .np-toolbar .np-btn svg{width:22px;height:22px}
 #ytmnp .np-toolbar .np-btn:hover{background:color-mix(in srgb,transparent,var(--on-s) 10%)}
-#ytmnp .np-toolbar .np-btn.np-active{background:var(--pc);color:var(--on-pc);border-radius:16px}
+#ytmnp .np-toolbar .np-btn.np-active{background:var(--pc);color:var(--on-pc)}
 #ytmnp .np-toolbar .np-btn:active{width:58px;border-radius:14px}
 #ytmnp.np-idle .np-toolbar{opacity:0;pointer-events:none;transform:translateY(-12px) scale(.96)}
 #ytmnp.np-idle .np-controls{opacity:0;pointer-events:none}
 
 /* ---- up next: segmented list */
 #ytmnp .np-queue{position:absolute;top:0;right:0;bottom:0;width:var(--qw);padding:14vh 32px 17vh 16px;display:flex;flex-direction:column;gap:14px;
-  opacity:0;transform:translateX(48px);pointer-events:none;transition:opacity .6s ease,transform .8s var(--spring-soft)}
+  opacity:0;transform:translateX(48px);pointer-events:none;translate:var(--bx,0) var(--by,0);transition:opacity .6s ease,transform .8s var(--spring-soft),translate 20s linear}
 #ytmnp.np-with-queue .np-queue{opacity:1;transform:none;pointer-events:auto}
 #ytmnp .np-qheadrow{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:0 4px 0 8px}
 #ytmnp .np-qhead{font-size:22px;font-weight:650;color:var(--on-s);font-variation-settings:"ROND" 100}
@@ -283,11 +282,41 @@ ${PROPS}
 
 /* ---- track-change entrance */
 @keyframes ytmnp-in{from{opacity:0;transform:translateY(26px)}to{opacity:1;transform:none}}
-#ytmnp .np-meta.np-enter>*{animation:ytmnp-in .9s var(--spring) backwards}
-#ytmnp .np-meta.np-enter>:nth-child(2){animation-delay:.04s}
-#ytmnp .np-meta.np-enter>:nth-child(3){animation-delay:.08s}
-#ytmnp .np-meta.np-enter>:nth-child(4){animation-delay:.12s}
-#ytmnp .np-meta.np-enter>:nth-child(n+5){animation-delay:.16s}
+/* title: letters tumble out, then spring in one by one */
+#ytmnp .np-w{display:inline-block;white-space:nowrap}
+#ytmnp .np-c{display:inline-block;white-space:pre}
+#ytmnp .np-title.np-in .np-c{animation:ytmnp-char-in 1s var(--spring) backwards;animation-delay:calc(min(var(--i) * 24ms, 650ms) + 60ms)}
+#ytmnp .np-title.np-out .np-c{animation:ytmnp-char-out .34s cubic-bezier(.4,0,1,1) forwards;animation-delay:min(calc(var(--i) * 7ms), 140ms)}
+@keyframes ytmnp-char-in{0%{opacity:0;transform:translateY(.55em) rotate(10deg) scale(.7);filter:blur(10px)}55%{opacity:1}100%{opacity:1;transform:none;filter:blur(0)}}
+@keyframes ytmnp-char-out{to{opacity:0;transform:translateY(-.45em) rotate(-6deg) scale(.85);filter:blur(8px)}}
+#ytmnp .np-artist.np-in,#ytmnp .np-album.np-in{animation:ytmnp-soft-in 1s var(--spring) backwards}
+#ytmnp .np-artist.np-in{animation-delay:.3s}
+#ytmnp .np-album.np-in{animation-delay:.42s}
+@keyframes ytmnp-soft-in{from{opacity:0;transform:translateY(20px);filter:blur(8px);letter-spacing:.14em}to{opacity:1;transform:none;filter:blur(0)}}
+#ytmnp .np-artist.np-out,#ytmnp .np-album.np-out{animation:ytmnp-soft-out .3s cubic-bezier(.4,0,1,1) forwards}
+@keyframes ytmnp-soft-out{to{opacity:0;transform:translateY(-14px);filter:blur(6px)}}
+
+/* background: new cover sweeps outward from the album art */
+#ytmnp .np-bg img.np-reveal{opacity:1;transition:none;animation:ytmnp-reveal 1.8s cubic-bezier(.25,.8,.25,1) both}
+@keyframes ytmnp-reveal{from{clip-path:circle(0% at var(--ox,30%) var(--oy,50%))}to{clip-path:circle(150% at var(--ox,30%) var(--oy,50%))}}
+#ytmnp .np-ripple{position:absolute;left:0;top:0;width:100px;height:100px;margin:-50px 0 0 -50px;border-radius:50%;pointer-events:none;opacity:0;
+  border:3px solid var(--p);box-shadow:0 0 40px var(--p),inset 0 0 30px var(--p)}
+#ytmnp .np-ripple.go{animation:ytmnp-ripple 1.7s cubic-bezier(.2,.7,.2,1)}
+#ytmnp .np-ripple.go.b{animation-delay:.18s}
+@keyframes ytmnp-ripple{0%{opacity:.55;transform:scale(1)}100%{opacity:0;transform:scale(var(--rs,12))}}
+
+/* numbers: each changed digit rolls in (Apple-style) */
+#ytmnp .np-roll{display:inline-flex;font-variant-numeric:tabular-nums}
+#ytmnp .np-slot{position:relative;display:inline-block}
+#ytmnp .np-g{display:inline-block}
+#ytmnp .np-g.in{animation:ytmnp-roll-in .6s var(--spring) both}
+#ytmnp .np-g.out{position:absolute;left:0;top:0;animation:ytmnp-roll-out .38s cubic-bezier(.4,0,1,1) both}
+#ytmnp .np-roll.down .np-g.in{animation-name:ytmnp-roll-in-down}
+#ytmnp .np-roll.down .np-g.out{animation-name:ytmnp-roll-out-down}
+@keyframes ytmnp-roll-in{from{opacity:0;transform:translateY(.6em) scale(.8);filter:blur(4px)}to{opacity:1;transform:none;filter:blur(0)}}
+@keyframes ytmnp-roll-out{to{opacity:0;transform:translateY(-.6em) scale(.8);filter:blur(4px)}}
+@keyframes ytmnp-roll-in-down{from{opacity:0;transform:translateY(-.6em) scale(.8);filter:blur(4px)}to{opacity:1;transform:none;filter:blur(0)}}
+@keyframes ytmnp-roll-out-down{to{opacity:0;transform:translateY(.6em) scale(.8);filter:blur(4px)}}
 
 /* stack cover above text whenever the free area is squarer than ~4:3 (iPad, portrait monitors, small windows) */
 @container stage (aspect-ratio < 1.3){
@@ -332,7 +361,8 @@ ${PROPS}
     bandsN: 0, bands: null, levels: null, peaks: null, hold: null, vel: null, bass: 0, dpr: 1,
     pal: DEFAULT_VIZ.map((c) => c.slice()), palTarget: DEFAULT_VIZ.map((c) => c.slice()),
     prog: { p: [208, 188, 255], track: [54, 52, 59] },
-    shapeRot: 0, waveAmp: 0, wavePhase: 0,
+    shapeRot: 0, waveAmp: 0, wavePhase: 0, cookieAmp: 0.032, shapeFrom: null, shapeT0: 0, shapeStatic: '',
+    burstT0: -1e9, burstRot: 0, lastC: 0, lastD: 0, nextHook: 0, hooking: false, textT: 0,
   };
   const E = {};
   const video = () => $('video');
@@ -353,7 +383,7 @@ ${PROPS}
     E.artist = h('div', { class: 'np-artist' });
     E.album = h('div', { class: 'np-album' });
     E.pcan = h('canvas', { class: 'np-pcan', onclick: seekClick });
-    E.cur = h('span', { text: '0:00' }); E.dur = h('span', { text: '0:00' });
+    E.cur = rollEl(); E.dur = rollEl();
     E.play = btn('play', 'Play / pause (Space)', playPause, 'np-play');
 
     E.meta = h('div', { class: 'np-meta' },
@@ -364,7 +394,11 @@ ${PROPS}
     E.qlist = h('ol', { class: 'np-qlist' });
     E.apSwitch = h('button', { class: 'np-switch', role: 'switch', 'aria-checked': 'false', 'aria-label': 'Autoplay',
       onclick: (e) => { e.stopPropagation(); e.preventDefault(); toggleAutoplay(); poke(); } }, h('span', { class: 'np-thumb' }, icon('check')));
-    E.clock = h('div', { class: 'np-clock' });
+    E.clockRoll = rollEl();
+    E.clock = h('div', { class: 'np-clock' }, E.clockRoll);
+    E.autoBtn = btn('timer', 'Auto-open', toggleAutoOpen);
+    E.ripA = h('div', { class: 'np-ripple' }); E.ripB = h('div', { class: 'np-ripple b' });
+    E.bgWrap = h('div', { class: 'np-bg' }, E.bgA, E.bgB);
     E.modeBtn = btn('viz', 'Visualizer (V)', cycleMode);
     E.shapeBtn = btn('shape', 'Art shape (S)', cycleShape);
     E.queueBtn = btn('queue', 'Up next (Q)', toggleQueue);
@@ -372,11 +406,12 @@ ${PROPS}
     E.toast = h('div', { class: 'np-toast' });
 
     E.root = h('div', { id: 'ytmnp' },
-      h('div', { class: 'np-bg' }, E.bgA, E.bgB),
+      E.bgWrap,
       h('div', { class: 'np-tint' }),
       shapeSvg('np-deco a', 9, 0.07),
       shapeSvg('np-deco b', 4, 0.16),
       h('div', { class: 'np-shade' }),
+      E.ripA, E.ripB,
       E.canvas,
       h('div', { class: 'np-stage' }, h('div', { class: 'np-center' }, E.artWrap, E.meta)),
       h('aside', { class: 'np-queue' },
@@ -384,7 +419,7 @@ ${PROPS}
           h('label', { class: 'np-ap', title: 'Autoplay similar songs when your queue ends (A)' }, h('span', { text: 'Autoplay' }), E.apSwitch)),
         E.qlist),
       h('div', { class: 'np-top' }, E.clock,
-        h('div', { class: 'np-toolbar' }, E.modeBtn, E.shapeBtn, E.queueBtn, E.fsBtn, btn('close', 'Close (Esc)', close))),
+        h('div', { class: 'np-toolbar' }, E.modeBtn, E.shapeBtn, E.queueBtn, E.autoBtn, E.fsBtn, btn('close', 'Close (Esc)', close))),
       E.toast);
     document.body.append(E.root);
 
@@ -406,7 +441,8 @@ ${PROPS}
   function applyPrefs() {
     E.root.classList.toggle('np-with-queue', !!prefs.queue);
     E.root.dataset.shape = prefs.shape;
-    if (prefs.shape !== 'cookie') E.frame.style.clipPath = '';
+    E.autoBtn.classList.toggle('np-active', !!prefs.autoOpen);
+    E.autoBtn.title = prefs.autoOpen ? `Auto-open: on, after ${prefs.autoMin} min without activity (T)` : 'Auto-open: off. Open with \\ or the monitor icon (T)';
     E.queueBtn.classList.toggle('np-active', !!prefs.queue);
     E.modeBtn.classList.toggle('np-active', prefs.mode !== 'off');
     E.modeBtn.title = `Visualizer: ${(MODES.find((m) => m[0] === prefs.mode) || MODES[0])[1]} (V)`;
@@ -430,7 +466,7 @@ ${PROPS}
     }));
   }
 
-  function open() {
+  function open(opts) {
     loadFont();
     build();
     if (S.open) return;
@@ -442,8 +478,11 @@ ${PROPS}
     refreshTrack(true);
     refreshQueue(true);
     tickClock();
-    S.timers.push(setInterval(() => { refreshTrack(false); refreshQueue(false); }, 800));
+    S.timers.push(setInterval(() => refreshTrack(false), 250));
+    S.timers.push(setInterval(() => refreshQueue(false), 800));
     S.timers.push(setInterval(tickClock, 1000));
+    burnIn();
+    S.timers.push(setInterval(burnIn, 20000));
     S.raf = requestAnimationFrame(frame);
     requestWakeLock();
     poke();
@@ -486,7 +525,57 @@ ${PROPS}
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') requestWakeLock(); });
 
   function tickClock() {
-    E.clock.textContent = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }).replace(/\s?[AP]M$/i, '');
+    roll(E.clockRoll, new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }).replace(/\s?[AP]M$/i, ''));
+  }
+
+  /* Burn-in protection: the layout wanders up to ~10 px along a slow Lissajous path (minutes per cycle),
+     eased by a 20 s linear transition, so it moves about 0.1 px per second: never visible as motion. */
+  function burnIn() {
+    const t = Date.now() / 60000;
+    E.root.style.setProperty('--bx', (10 * Math.sin((t / 7.3) * TAU)).toFixed(2) + 'px');
+    E.root.style.setProperty('--by', (8 * Math.sin((t / 11.7) * TAU + 1)).toFixed(2) + 'px');
+  }
+
+  /* ------------------------------------------------------------ rolling digits */
+  function rollEl() { return h('span', { class: 'np-roll' }); }
+  function mkSlot(c) {
+    const sl = h('span', { class: 'np-slot' });
+    sl.dataset.c = c;
+    if (c) sl.append(h('span', { class: 'np-g', text: c }));
+    return sl;
+  }
+  function glyphOut(g, delay) {
+    g.classList.remove('in'); g.classList.add('out');
+    g.style.animationDelay = delay + 'ms';
+    setTimeout(() => g.remove(), 450 + delay);
+  }
+  function roll(el, str, down) {
+    if (el._v === str) return;
+    const prev = el._v;
+    el._v = str;
+    el.classList.toggle('down', !!down);
+    if (prev == null || !S.open) { el.replaceChildren(...[...str].map(mkSlot)); return; }
+    const chars = [...str];
+    const slots = [...el.children].filter((x) => !x.classList.contains('gone'));
+    while (slots.length < chars.length) { const sl = mkSlot(''); el.prepend(sl); slots.unshift(sl); }
+    while (slots.length > chars.length) {
+      const sl = slots.shift(); sl.classList.add('gone');
+      const g = sl.querySelector('.np-g:not(.out)'); if (g) glyphOut(g, 0);
+      setTimeout(() => sl.remove(), 420);
+    }
+    let k = 0;
+    for (let i = chars.length - 1; i >= 0; i--) {
+      const sl = slots[i], c = chars[i];
+      if (sl.dataset.c === c) continue;
+      const delay = k * 40;
+      const old = sl.querySelector('.np-g:not(.out)');
+      if (old) glyphOut(old, delay);
+      const g = h('span', { class: 'np-g in', text: c });
+      g.style.animationDelay = delay + 'ms';
+      sl.append(g);
+      sl.dataset.c = c;
+      k++;
+    }
   }
 
   /* ------------------------------------------------------------ player control */
@@ -543,7 +632,12 @@ ${PROPS}
     if (S.audioFailed && prefs.mode !== 'off') toast('Visualizer unavailable: another extension is using the audio');
     else toast('Visualizer: ' + MODES.find((m) => m[0] === prefs.mode)[1]);
   }
+  function toggleAutoOpen() {
+    prefs.autoOpen = !prefs.autoOpen; savePrefs();
+    if (S.built) { applyPrefs(); toast(prefs.autoOpen ? `Auto-open on: opens after ${prefs.autoMin} min without activity while music plays` : 'Auto-open off: open with \\ or the monitor icon'); }
+  }
   function cycleShape() {
+    S.shapeFrom = prefs.shape; S.shapeT0 = performance.now();
     const i = SHAPES.findIndex((m) => m[0] === prefs.shape);
     prefs.shape = SHAPES[(i + 1) % SHAPES.length][0];
     savePrefs(); applyPrefs();
@@ -581,18 +675,41 @@ ${PROPS}
 
   const titleLen = (len) => (len <= 14 ? 's' : len <= 26 ? 'm' : len <= 44 ? 'l' : 'xl');
 
+  // Title split into per-letter spans (grouped by word so lines still wrap between words).
+  function splitTitle(el, text) {
+    const out = [];
+    let i = 0;
+    for (const part of text.split(/(\s+)/)) {
+      if (!part) continue;
+      if (/^\s+$/.test(part)) { out.push(' '); continue; }
+      const w = h('span', { class: 'np-w' });
+      for (const ch of part) { const c = h('span', { class: 'np-c', text: ch }); c.style.setProperty('--i', String(i++)); w.append(c); }
+      out.push(w);
+    }
+    el.replaceChildren(...out);
+    el.setAttribute('aria-label', text);
+  }
+  function setTrackText(t) {
+    splitTitle(E.title, t.title || 'Nothing playing');
+    E.title.dataset.len = titleLen((t.title || '').length);
+    E.artist.textContent = t.artist;
+    E.album.textContent = [t.album, t.year].filter(Boolean).join('  ·  ');
+    for (const el of [E.title, E.artist, E.album]) { el.classList.remove('np-out', 'np-in'); void el.offsetWidth; el.classList.add('np-in'); }
+  }
+
   function refreshTrack(force) {
     const t = readTrack();
     const key = t.title + '|' + t.artist + '|' + t.art;
     if (!force && key === S.trackKey) return;
+    const changed = S.trackKey && key !== S.trackKey;
     S.trackKey = key;
-    E.title.textContent = t.title || 'Nothing playing';
-    E.title.dataset.len = titleLen((t.title || '').length);
-    E.artist.textContent = t.artist;
-    E.album.textContent = [t.album, t.year].filter(Boolean).join('  ·  ');
-    E.meta.classList.remove('np-enter');
-    void E.meta.offsetWidth;
-    E.meta.classList.add('np-enter');
+    clearTimeout(S.textT);
+    if (changed && S.open) {
+      // letters leave first, then the new title springs in; the cover shape does a little twirl meanwhile
+      for (const el of [E.title, E.artist, E.album]) { el.classList.remove('np-in'); el.classList.add('np-out'); }
+      S.textT = setTimeout(() => setTrackText(t), 460);
+      S.burstT0 = performance.now(); S.burstRot = S.shapeRot;
+    } else setTrackText(t);
     const big = hiRes(t.art);
     if (big && big !== S.artUrl) { S.artUrl = big; loadArt(big, t.art); }
   }
@@ -605,12 +722,35 @@ ${PROPS}
     on.classList.remove('on');
   }
 
+  // The new cover spreads across the background in a widening circle centred on the album art,
+  // with two soft rings rippling out in the (new) primary color.
+  function sweepBg(url) {
+    const incoming = E.bgA.classList.contains('on') ? E.bgB : E.bgA;
+    const outgoing = incoming === E.bgA ? E.bgB : E.bgA;
+    const br = E.bgWrap.getBoundingClientRect(), ar = E.artWrap.getBoundingClientRect(), rr = E.root.getBoundingClientRect();
+    const cx = ar.left + ar.width / 2, cy = ar.top + ar.height / 2;
+    incoming.style.setProperty('--ox', (((cx - br.left) / br.width) * 100).toFixed(1) + '%');
+    incoming.style.setProperty('--oy', (((cy - br.top) / br.height) * 100).toFixed(1) + '%');
+    incoming.src = url;
+    incoming.style.zIndex = '2'; outgoing.style.zIndex = '1';
+    incoming.classList.remove('np-reveal'); void incoming.offsetWidth;
+    incoming.classList.add('on', 'np-reveal');
+    clearTimeout(S.sweepT);
+    S.sweepT = setTimeout(() => { outgoing.classList.remove('on'); incoming.classList.remove('np-reveal'); }, 1900);
+    for (const r of [E.ripA, E.ripB]) {
+      r.style.left = cx - rr.left + 'px'; r.style.top = cy - rr.top + 'px';
+      r.style.setProperty('--rs', String(Math.max(rr.width, rr.height) / 60));
+      r.classList.remove('go'); void r.offsetWidth; r.classList.add('go');
+    }
+  }
+
   function loadArt(url, fallback) {
     const img = new Image();
     img.onload = () => {
       if (S.artUrl !== url) return;
+      const first = !E.artA.classList.contains('on') && !E.artB.classList.contains('on');
       crossfade(E.artA, E.artB, url);
-      crossfade(E.bgA, E.bgB, url);
+      if (first || !S.open) crossfade(E.bgA, E.bgB, url); else sweepBg(url);
       E.artWrap.classList.remove('np-swap'); void E.artWrap.offsetWidth; E.artWrap.classList.add('np-swap');
       extractPalette(smallArt(fallback || url));
     };
@@ -841,11 +981,21 @@ ${PROPS}
   }
 
   /* ------------------------------------------------------------ audio / analyser */
-  function hookAudio() {
+  /* Taps the <video> element's audio for the analyser. Once an element is routed through Web Audio, a
+     suspended AudioContext would silence it, so this only connects when the context is running (it needs a
+     user gesture on the page). When opened automatically, the visualizer starts at the next click or key. */
+  async function hookAudio() {
     const v = video();
-    if (!v || v === S.hookedVideo) { if (S.ctx && S.ctx.state === 'suspended') S.ctx.resume(); return; }
+    if (!v) return;
+    if (v === S.hookedVideo) { if (S.ctx && S.ctx.state === 'suspended') S.ctx.resume().catch(() => {}); return; }
+    if (S.hooking) return;
+    S.hooking = true;
     try {
       if (!S.ctx) S.ctx = new (window.AudioContext || window.webkitAudioContext)();
+      if (S.ctx.state !== 'running') {
+        try { await Promise.race([S.ctx.resume(), new Promise((r) => setTimeout(r, 400))]); } catch (e) { /* ignore */ }
+      }
+      if (S.ctx.state !== 'running' || video() !== v) return;
       const src = S.ctx.createMediaElementSource(v);
       const an = S.ctx.createAnalyser();
       an.fftSize = 8192;
@@ -858,18 +1008,42 @@ ${PROPS}
       S.freq = new Uint8Array(an.frequencyBinCount);
       S.bandsN = 0;
       S.audioFailed = false;
+      S.hookedVideo = v;
       v.addEventListener('play', () => { if (S.ctx.state === 'suspended') S.ctx.resume(); });
     } catch (e) {
       S.audioFailed = true;
+      S.hookedVideo = v;
       console.warn('[YTM Now Playing] visualizer disabled:', e);
       setTimeout(() => toast('Visualizer unavailable: another extension (e.g. Musical Spectrum) is already using the audio', 4500), 600);
+    } finally {
+      S.hooking = false;
     }
-    S.hookedVideo = v;
-    if (S.ctx && S.ctx.state === 'suspended') S.ctx.resume();
   }
   ['pointerdown', 'keydown'].forEach((ev) => document.addEventListener(ev, () => {
-    if (S.ctx && S.ctx.state === 'suspended') S.ctx.resume();
+    if (S.ctx && S.ctx.state === 'suspended') S.ctx.resume().catch(() => {});
+    if (S.open && S.wantAudio && video() && video() !== S.hookedVideo) hookAudio();
   }, true));
+
+  /* ------------------------------------------------------------ auto-open after inactivity */
+  let lastActivity = Date.now();
+  ['mousemove', 'pointerdown', 'keydown', 'wheel', 'touchstart', 'scroll'].forEach((ev) =>
+    document.addEventListener(ev, () => { lastActivity = Date.now(); }, { capture: true, passive: true }));
+  setInterval(() => {
+    if (S.open || !prefs.autoOpen || document.visibilityState !== 'visible') return;
+    const v = video();
+    if (!v || v.paused) return;
+    if (Date.now() - lastActivity >= prefs.autoMin * 60000) open({ auto: true });
+  }, 5000);
+  if (typeof GM_registerMenuCommand === 'function') {
+    try {
+      GM_registerMenuCommand('Open Now Playing screen', () => open());
+      GM_registerMenuCommand('Toggle auto-open', () => { toggleAutoOpen(); alert('Auto-open is now ' + (prefs.autoOpen ? 'ON (after ' + prefs.autoMin + ' min without activity)' : 'OFF')); });
+      GM_registerMenuCommand('Set auto-open delay…', () => {
+        const v = parseFloat(prompt('Open the Now Playing screen after how many minutes without activity?', String(prefs.autoMin)));
+        if (v > 0 && v < 600) { prefs.autoMin = v; savePrefs(); if (S.built) applyPrefs(); }
+      });
+    } catch (e) { /* ignore */ }
+  }
 
   function ensureBands(n) {
     if (S.bandsN === n && S.bands) return;
@@ -902,12 +1076,17 @@ ${PROPS}
     const v = video();
     let frac = 0;
     if (v) {
-      if (S.wantAudio && v !== S.hookedVideo) hookAudio();
+      if (S.wantAudio && v !== S.hookedVideo && performance.now() > S.nextHook) { S.nextHook = performance.now() + 1500; hookAudio(); }
       const [c, d] = getTimes();
       if (d > 0) {
         frac = c / d;
         const key = Math.floor(c) + '/' + Math.round(d);
-        if (key !== S.lastSec) { S.lastSec = key; E.cur.textContent = fmt(c); E.dur.textContent = fmt(d); }
+        if (key !== S.lastSec) {
+          S.lastSec = key;
+          roll(E.cur, fmt(c), c < S.lastC - 0.5);
+          roll(E.dur, fmt(d), d < S.lastD);
+          S.lastC = c; S.lastD = d;
+        }
       }
       if (v.paused !== S.paused) {
         S.paused = v.paused;
@@ -921,12 +1100,39 @@ ${PROPS}
     updateShape();
   }
 
-  // Slowly rotating "cookie" clip on the cover; the scallops breathe with the bass.
+  /* Cover shapes as radius functions r(θ) (1 = touches the square's edge), so any shape can morph into any
+     other: the S key blends between them with a little overshoot, and on a track change the outline
+     briefly blooms into an 8-petal flower and twirls back. The cookie slowly rotates and breathes with the bass. */
+  const SHAPE_R = {
+    cookie: (t) => 1 - S.cookieAmp + S.cookieAmp * Math.cos(12 * (t + S.shapeRot)),
+    circle: () => 1,
+    rounded: (t) => { const c = Math.abs(Math.cos(t)), n = 4.5, sn = Math.abs(Math.sin(t)); return Math.pow(Math.pow(c, n) + Math.pow(sn, n), -1 / n); },
+  };
+  const easeOutBack = (x) => 1 + 2.4 * Math.pow(x - 1, 3) + 1.4 * Math.pow(x - 1, 2);
   function updateShape() {
-    if (prefs.shape !== 'cookie') return;
-    if (!S.paused) S.shapeRot += 0.0012;
-    const kick = Math.max(0, (S.bass - 0.5) / 0.5);
-    E.frame.style.clipPath = toPolygon(blob(12, 0.032 + kick * 0.022, S.shapeRot, 144));
+    const now = performance.now();
+    if (!S.paused && prefs.shape === 'cookie') S.shapeRot += 0.0012;
+    S.cookieAmp = 0.032 + Math.max(0, (S.bass - 0.5) / 0.5) * 0.022;
+    const mt = S.shapeFrom ? clamp((now - S.shapeT0) / 800, 0, 1) : 1;
+    const mix = easeOutBack(mt);
+    const bt = (now - S.burstT0) / 1400;
+    const burst = bt >= 0 && bt < 1 ? Math.pow(Math.sin(Math.PI * bt), 2) : 0;
+    if (burst) S.burstRot += 0.012 * burst;
+    const animating = mt < 1 || burst > 0 || prefs.shape === 'cookie';
+    if (!animating && S.shapeStatic === prefs.shape) return;
+    S.shapeStatic = animating ? '' : prefs.shape;
+    const to = SHAPE_R[prefs.shape] || SHAPE_R.cookie;
+    const from = mt < 1 ? SHAPE_R[S.shapeFrom] : null;
+    if (mt >= 1) S.shapeFrom = null;
+    const pts = [];
+    for (let i = 0; i < 144; i++) {
+      const t = (i / 144) * TAU;
+      let r = to(t);
+      if (from) { const r0 = from(t); r = r0 + (r - r0) * mix; }
+      if (burst) { const f = 0.8 + 0.12 * Math.cos(8 * (t - S.burstRot)); r += (f - r) * burst * 0.85; }
+      pts.push([0.5 + 0.5 * r * Math.cos(t), 0.5 + 0.5 * r * Math.sin(t)]);
+    }
+    E.frame.style.clipPath = toPolygon(pts);
   }
 
   // Material 3 Expressive wavy progress indicator.
@@ -1066,6 +1272,7 @@ ${PROPS}
       case 's': case 'S': cycleShape(); break;
       case 'q': case 'Q': toggleQueue(); break;
       case 'a': case 'A': toggleAutoplay(); break;
+      case 't': case 'T': toggleAutoOpen(); break;
       case ' ': case 'k': case 'K': playPause(); break;
       case 'ArrowRight': case 'n': case 'N': next(); break;
       case 'ArrowLeft': case 'p': case 'P': prev(); break;

@@ -22,8 +22,13 @@ It's a single [Tampermonkey](https://www.tampermonkey.net/) userscript with no b
 - **Bars** mode (pill-shaped bars with falling peak dots) or **Wave** mode (a mirrored, glowing waveform). Press `V` to switch, or turn it off.
 - The cover pulses gently with the bass.
 
+**✨ Song changes are an event**
+- The title's letters tumble away and spring back in one by one as the new title, and the artist and album follow.
+- The new cover's colors sweep across the background in a circle that grows outward from the album art, with soft rings rippling out.
+- The cover's outline briefly blooms into a flower and twirls back, and the clock and timers roll digit by digit, Apple-style.
+
 **🫧 Material 3 Expressive design**
-- The album art sits in a slowly rotating scalloped **cookie** shape whose edges swell with the bass. Press `S` for **rounded square** or **circle** instead.
+- The album art sits in a slowly rotating scalloped **cookie** shape whose edges swell with the bass. Press `S` for **rounded square** or **circle**, and the cover morphs smoothly between shapes.
 - The play button morphs between a rounded square (playing) and a pill (paused), and buttons squish with a springy feel when pressed.
 - The **wavy progress bar** ripples while playing and flattens out when paused.
 - Set in Google Sans Flex with its rounded style, plus a floating toolbar and segmented up-next list.
@@ -31,6 +36,8 @@ It's a single [Tampermonkey](https://www.tampermonkey.net/) userscript with no b
 **🖥️ Made for a second screen**
 - The layout adapts to the screen shape: side by side on 16:9, stacked on 4:3 (iPad), and the queue moves to the bottom in portrait.
 - After 3 seconds without mouse movement, the screen relaxes into an **ambient mode**. Controls, toolbar and cursor fade away, and the up-next list loses its cards and fades down the list. Move the mouse and everything is interactive again.
+- **Auto-open:** opens by itself after 3 minutes without activity while music is playing, like a screen saver. Turn it off with the ⏳ toolbar button or `T` (then it opens only when you ask), or change the delay from the Tampermonkey menu.
+- **Burn-in protection:** the whole layout drifts by up to ~10 px over many minutes, too slowly to see. That's kinder to OLED screens and to iPads left on for hours.
 - One-click fullscreen, a large clock, and a wake lock that stops the display from sleeping while the screen is open.
 
 **🎵 Up next**
@@ -70,6 +77,7 @@ Tampermonkey checks this repo for updates automatically.
 | `S` | Album art shape: Cookie → Rounded → Circle |
 | `Q` | Show / hide Up next |
 | `A` | Turn Autoplay on / off |
+| `T` | Turn auto-open (screen saver) on / off |
 | `Esc` | Close |
 
 Your visualizer, shape and queue choices are remembered between visits.
@@ -89,6 +97,7 @@ Your visualizer, shape and queue choices are remembered between visits.
 ## Notes & troubleshooting
 
 - **The visualizer says it's unavailable.** Only one extension can tap a page's audio at a time. Turn off other audio visualizers for music.youtube.com, such as *YouTube Musical Spectrum*, and reload.
+- **The visualizer is flat right after the screen auto-opens.** Browsers only allow audio analysis after you've clicked or pressed a key on the page, and the script never reroutes audio it isn't allowed to analyse, so your music keeps playing. If you haven't interacted with the page yet, the visualizer starts at your first click or key press.
 - **Bars look small.** The analyzer reads the audio after YouTube Music's volume slider. Keep that slider high and use your system volume instead.
 - **Something looks off after a YouTube Music update.** YouTube changes its page from time to time. Please [open an issue](https://github.com/schultzisaiah/ytmusic-now-playing/issues) with a screenshot.
 
