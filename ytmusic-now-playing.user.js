@@ -7,7 +7,7 @@
 // @downloadURL  https://raw.githubusercontent.com/schultzisaiah/ytmusic-now-playing/main/ytmusic-now-playing.user.js
 // @updateURL    https://raw.githubusercontent.com/schultzisaiah/ytmusic-now-playing/main/ytmusic-now-playing.user.js
 // @license      MIT
-// @version      2.4.0
+// @version      2.5.0
 // @description  A full-screen, album-art-driven "now playing" screen for YouTube Music in a Material 3 Expressive style: dynamic color from the cover, shape-morphing controls, wavy progress, spectrum analyzer and up-next queue. Press \ or click the monitor icon in the player bar.
 // @match        https://music.youtube.com/*
 // @grant        GM_xmlhttpRequest
@@ -68,6 +68,8 @@
     queue: 'M15 6H3v2h12V6zm0 4H3v2h12v-2zM3 16h8v-2H3v2zM17 6v8.18c-.31-.11-.65-.18-1-.18-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3V8h3V6h-5z',
     viz: 'M10 20h4V4h-4v16zm-6 0h4v-8H4v8zM16 9v11h4V9h-4z',
     shape: 'M12 2l-5.5 9h11L12 2zm5.5 11a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9zM3 13.5h8v8H3v-8z',
+    check: 'M9 16.17 4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z',
+    sparkle: 'M19 9l1.25-2.75L23 5l-2.75-1.25L19 1l-1.25 2.75L15 5l2.75 1.25L19 9zm-7.5.5L9 4 6.5 9.5 1 12l5.5 2.5L9 20l2.5-5.5L17 12l-5.5-2.5zM19 15l-1.25 2.75L15 19l2.75 1.25L19 23l1.25-2.75L23 19l-2.75-1.25L19 15z',
     screen: 'M21 2H3c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h7v2H8v2h8v-2h-2v-2h7c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm0 14H3V4h18v12z',
   };
   function icon(name) {
@@ -216,27 +218,46 @@ ${PROPS}
 #ytmnp .np-queue{position:absolute;top:0;right:0;bottom:0;width:var(--qw);padding:14vh 32px 17vh 16px;display:flex;flex-direction:column;gap:14px;
   opacity:0;transform:translateX(48px);pointer-events:none;transition:opacity .6s ease,transform .8s var(--spring-soft)}
 #ytmnp.np-with-queue .np-queue{opacity:1;transform:none;pointer-events:auto}
-#ytmnp .np-qhead{font-size:22px;font-weight:650;padding:0 8px;color:var(--on-s);font-variation-settings:"ROND" 100}
+#ytmnp .np-qheadrow{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:0 4px 0 8px}
+#ytmnp .np-qhead{font-size:22px;font-weight:650;color:var(--on-s);font-variation-settings:"ROND" 100}
+#ytmnp .np-ap{display:flex;align-items:center;gap:10px;font-size:14px;font-weight:600;color:var(--on-sv);cursor:pointer;user-select:none}
+#ytmnp .np-switch{appearance:none;flex:0 0 auto;position:relative;width:52px;height:32px;padding:0;border-radius:16px;cursor:pointer;
+  border:2px solid var(--out);background:var(--s3);transition:background-color .25s ease,border-color .25s ease}
+#ytmnp .np-thumb{position:absolute;top:50%;left:6px;width:16px;height:16px;margin-top:-8px;border-radius:50%;background:var(--out);
+  display:grid;place-items:center;transition:left .55s var(--spring),width .55s var(--spring),height .55s var(--spring),margin .55s var(--spring),background-color .25s ease}
+#ytmnp .np-thumb svg{width:16px;height:16px;fill:var(--p);opacity:0;transition:opacity .2s ease}
+#ytmnp .np-switch[aria-checked=true]{background:var(--p);border-color:var(--p)}
+#ytmnp .np-switch[aria-checked=true] .np-thumb{left:22px;width:24px;height:24px;margin-top:-12px;background:var(--on-p)}
+#ytmnp .np-switch[aria-checked=true] .np-thumb svg{opacity:1}
+#ytmnp .np-switch:active .np-thumb{width:28px;height:28px;margin-top:-14px;left:4px}
+#ytmnp .np-switch[aria-checked=true]:active .np-thumb{left:18px}
+#ytmnp .np-qdiv{flex:0 0 auto;display:flex;align-items:center;gap:8px;padding:14px 8px 6px;font-size:13px;font-weight:650;letter-spacing:.02em;color:var(--t);white-space:nowrap}
+#ytmnp .np-qdiv:first-child{padding-top:2px}
+#ytmnp .np-qdiv svg{width:18px;height:18px;fill:currentColor;flex:0 0 auto}
+#ytmnp .np-qdiv small{font-size:12px;font-weight:500;color:var(--on-sv)}
+#ytmnp .np-qdiv::after{content:"";flex:1 1 auto;height:2px;border-radius:1px;margin-left:4px;background:color-mix(in srgb,var(--t) 40%,transparent)}
+#ytmnp .np-qitem.np-auto:not(.np-next) .np-qtext,#ytmnp .np-qitem.np-auto:not(.np-next) img{opacity:.75}
 #ytmnp .np-qlist{list-style:none;margin:0;padding:0;overflow:hidden;flex:1 1 auto;display:flex;flex-direction:column;gap:3px;
   -webkit-mask-image:linear-gradient(#000 70%,transparent);mask-image:linear-gradient(#000 70%,transparent)}
 #ytmnp .np-qitem{flex:0 0 auto;display:grid;grid-template-columns:52px 1fr auto;gap:14px;align-items:center;padding:10px 16px 10px 10px;
   border-radius:6px;cursor:pointer;background:color-mix(in srgb,var(--s1) 78%,transparent);
   transition:border-radius .5s var(--spring),background-color .25s ease}
-#ytmnp .np-qitem:first-child{border-radius:26px 26px 6px 6px;background:var(--sc);color:var(--on-sc)}
-#ytmnp .np-qitem:last-child{border-bottom-left-radius:26px;border-bottom-right-radius:26px}
+#ytmnp .np-qitem.np-gfirst{border-top-left-radius:26px;border-top-right-radius:26px}
+#ytmnp .np-qitem.np-glast{border-bottom-left-radius:26px;border-bottom-right-radius:26px}
+#ytmnp .np-qitem.np-next{background:var(--sc);color:var(--on-sc)}
 #ytmnp .np-qitem:hover{border-radius:26px;background:var(--s3)}
-#ytmnp .np-qitem:first-child:hover{background:color-mix(in srgb,var(--sc),var(--on-sc) 10%)}
+#ytmnp .np-qitem.np-next:hover{background:color-mix(in srgb,var(--sc),var(--on-sc) 10%)}
 #ytmnp .np-qitem img,#ytmnp .np-qph{width:52px;height:52px;border-radius:14px;object-fit:cover;background:var(--s3);display:block;
   transition:border-radius .5s var(--spring)}
-#ytmnp .np-qitem:first-child img{clip-path:${COOKIE_SMALL};border-radius:0}
+#ytmnp .np-qitem.np-next img{clip-path:${COOKIE_SMALL};border-radius:0}
 #ytmnp .np-qitem:hover img{border-radius:26px}
 #ytmnp .np-qtext{min-width:0}
 #ytmnp .np-qt{font-size:16px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #ytmnp .np-qb{font-size:13.5px;color:var(--on-sv);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
-#ytmnp .np-qitem:first-child .np-qb{color:inherit;opacity:.8}
+#ytmnp .np-qitem.np-next .np-qb{color:inherit;opacity:.8}
 #ytmnp .np-qd{font-size:13px;font-weight:500;color:var(--on-sv);font-variant-numeric:tabular-nums}
-#ytmnp .np-qitem:first-child .np-qd{color:inherit;opacity:.8}
-#ytmnp .np-qempty{padding:14px 18px;border-radius:26px;color:var(--on-sv);font-size:15px;background:color-mix(in srgb,var(--s1) 78%,transparent)}
+#ytmnp .np-qitem.np-next .np-qd{color:inherit;opacity:.8}
+#ytmnp .np-qempty{flex:0 0 auto;line-height:1.4;padding:14px 18px;border-radius:26px;color:var(--on-sv);font-size:15px;background:color-mix(in srgb,var(--s1) 78%,transparent)}
 
 /* ---- snackbar */
 #ytmnp .np-toast{position:absolute;left:50%;bottom:5vh;z-index:6;transform:translate(-50%,24px) scale(.9);opacity:0;pointer-events:none;
@@ -325,6 +346,8 @@ ${PROPS}
       h('div', { class: 'np-controls' }, btn('prev', 'Previous (←)', prev), E.play, btn('next', 'Next (→)', next)));
 
     E.qlist = h('ol', { class: 'np-qlist' });
+    E.apSwitch = h('button', { class: 'np-switch', role: 'switch', 'aria-checked': 'false', 'aria-label': 'Autoplay',
+      onclick: (e) => { e.stopPropagation(); e.preventDefault(); toggleAutoplay(); poke(); } }, h('span', { class: 'np-thumb' }, icon('check')));
     E.clock = h('div', { class: 'np-clock' });
     E.modeBtn = btn('viz', 'Visualizer (V)', cycleMode);
     E.shapeBtn = btn('shape', 'Art shape (S)', cycleShape);
@@ -340,7 +363,10 @@ ${PROPS}
       h('div', { class: 'np-shade' }),
       E.canvas,
       h('div', { class: 'np-stage' }, h('div', { class: 'np-center' }, E.artWrap, E.meta)),
-      h('aside', { class: 'np-queue' }, h('div', { class: 'np-qhead', text: 'Up next' }), E.qlist),
+      h('aside', { class: 'np-queue' },
+        h('div', { class: 'np-qheadrow' }, h('div', { class: 'np-qhead', text: 'Up next' }),
+          h('label', { class: 'np-ap', title: 'Autoplay similar songs when your queue ends (A)' }, h('span', { text: 'Autoplay' }), E.apSwitch)),
+        E.qlist),
       h('div', { class: 'np-top' }, E.clock,
         h('div', { class: 'np-toolbar' }, E.modeBtn, E.shapeBtn, E.queueBtn, E.fsBtn, btn('close', 'Close (Esc)', close))),
       E.toast);
@@ -714,12 +740,37 @@ ${PROPS}
   }
 
   /* ------------------------------------------------------------ queue */
+  /* YT Music's own Autoplay switch lives in the (hidden) player page's queue tab. */
+  const apToggle = () => $('ytmusic-tab-renderer #automix') || $('#automix');
+  function autoplayOn() {
+    const t = apToggle();
+    if (t) return !!(t.checked || t.getAttribute('aria-pressed') === 'true' || t.getAttribute('aria-checked') === 'true' || t.hasAttribute('checked'));
+    const a = $('ytmusic-player-queue #automix-contents');
+    return a ? getComputedStyle(a).display !== 'none' : true;
+  }
+  function toggleAutoplay() {
+    const t = apToggle();
+    if (!t) { toast("Couldn't find YouTube Music's Autoplay switch"); return; }
+    const before = autoplayOn();
+    t.click();
+    setTimeout(() => {
+      const now = autoplayOn();
+      refreshQueue(true);
+      toast(now === before ? "Autoplay didn't change. Try YouTube Music's own switch" : 'Autoplay ' + (now ? 'on' : 'off'));
+    }, 300);
+  }
+
+  /* Upcoming tracks after the selected one. Suggested (autoplay) tracks live in #automix-contents;
+     they are skipped while Autoplay is off, because YT Music won't play them. */
   function readQueue() {
+    const ap = autoplayOn();
     const items = $$('ytmusic-player-queue-item').filter((x) => !x.closest('#counterpart-renderer'));
     const sel = items.findIndex((x) => x.hasAttribute('selected'));
-    return (sel >= 0 ? items.slice(sel + 1) : items).slice(0, 14).map((el) => {
-      return { el, title: txt(el, '.song-title'), by: txt(el, '.byline'), dur: txt(el, '.duration'), img: queueThumb(el) };
-    });
+    return (sel >= 0 ? items.slice(sel + 1) : items)
+      .map((el) => ({ el, auto: !!el.closest('#automix-contents') }))
+      .filter((x) => ap || !x.auto)
+      .slice(0, 14)
+      .map((x) => ({ ...x, title: txt(x.el, '.song-title'), by: txt(x.el, '.byline'), dur: txt(x.el, '.duration'), img: queueThumb(x.el) }));
   }
 
   function queueThumb(el) {
@@ -742,15 +793,29 @@ ${PROPS}
   }
 
   function refreshQueue(force) {
+    const ap = autoplayOn();
+    E.apSwitch.setAttribute('aria-checked', String(ap));
     const q = readQueue();
-    const sig = q.map((x) => x.title + '\u0001' + x.by + '\u0001' + x.img).join('\u0002');
+    const sig = ap + '|' + q.map((x) => x.title + '\u0001' + x.by + '\u0001' + x.img + '\u0001' + x.auto).join('\u0002');
     if (!force && sig === S.qsig) return;
     S.qsig = sig;
-    const rows = q.map((it, i) => h('li', { class: 'np-qitem', title: 'Play now', onclick: (e) => { e.stopPropagation(); playQueueItem(i); } },
-      it.img ? h('img', { src: smallArt(it.img), alt: '', loading: 'lazy' }) : h('div', { class: 'np-qph' }),
-      h('div', { class: 'np-qtext' }, h('div', { class: 'np-qt', text: it.title }), h('div', { class: 'np-qb', text: it.by })),
-      h('div', { class: 'np-qd', text: it.dur })));
-    E.qlist.replaceChildren(...(rows.length ? rows : [h('li', { class: 'np-qempty', text: 'Nothing queued' })]));
+    const out = [];
+    q.forEach((it, i) => {
+      const startsAuto = it.auto && (i === 0 || !q[i - 1].auto);
+      if (startsAuto) out.push(h('li', { class: 'np-qdiv' }, icon('sparkle'), h('span', { text: 'Autoplay' }), h('small', { text: 'suggested' })));
+      const cls = ['np-qitem'];
+      if (i === 0) cls.push('np-next');
+      if (i === 0 || startsAuto) cls.push('np-gfirst');
+      if (i === q.length - 1 || (!it.auto && q[i + 1] && q[i + 1].auto)) cls.push('np-glast');
+      if (it.auto) cls.push('np-auto');
+      out.push(h('li', { class: cls.join(' '), title: it.auto ? 'Suggested by Autoplay. Play now' : 'Play now', onclick: (e) => { e.stopPropagation(); playQueueItem(i); } },
+        it.img ? h('img', { src: smallArt(it.img), alt: '', loading: 'lazy' }) : h('div', { class: 'np-qph' }),
+        h('div', { class: 'np-qtext' }, h('div', { class: 'np-qt', text: it.title }), h('div', { class: 'np-qb', text: it.by })),
+        h('div', { class: 'np-qd', text: it.dur })));
+    });
+    if (!q.length) out.push(h('li', { class: 'np-qempty', text: ap ? 'Nothing queued' : 'End of your queue. Turn on Autoplay to keep the music going.' }));
+    else if (!ap) out.push(h('li', { class: 'np-qempty', text: 'End of your queue. Autoplay is off.' }));
+    E.qlist.replaceChildren(...out);
   }
 
   /* ------------------------------------------------------------ audio / analyser */
@@ -978,6 +1043,7 @@ ${PROPS}
       case 'v': case 'V': cycleMode(); break;
       case 's': case 'S': cycleShape(); break;
       case 'q': case 'Q': toggleQueue(); break;
+      case 'a': case 'A': toggleAutoplay(); break;
       case ' ': case 'k': case 'K': playPause(); break;
       case 'ArrowRight': case 'n': case 'N': next(); break;
       case 'ArrowLeft': case 'p': case 'P': prev(); break;

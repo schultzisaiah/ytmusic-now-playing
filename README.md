@@ -34,7 +34,9 @@ It's a single [Tampermonkey](https://www.tampermonkey.net/) userscript with no b
 - One-click fullscreen, a large clock, and a wake lock that stops the display from sleeping while the screen is open.
 
 **🎵 Up next**
-- Shows the next tracks from your queue, including autoplay picks. Click one to play it.
+- Shows the next tracks from your queue. Click one to play it.
+- An **Autoplay switch** mirrors YouTube Music's own setting, and flipping it here changes it there too (or press `A`).
+- An **✨ Autoplay · suggested** divider marks where your own queue ends and YouTube's suggestions begin. When Autoplay is off, suggestions are hidden and the list shows where your queue ends.
 
 | 16:9 monitor, Wave mode | iPad (4:3) | Portrait monitor |
 |---|---|---|
@@ -67,6 +69,7 @@ Tampermonkey checks this repo for updates automatically.
 | `V` | Visualizer: Bars → Wave → Off |
 | `S` | Album art shape: Cookie → Rounded → Circle |
 | `Q` | Show / hide Up next |
+| `A` | Turn Autoplay on / off |
 | `Esc` | Close |
 
 Your visualizer, shape and queue choices are remembered between visits.
