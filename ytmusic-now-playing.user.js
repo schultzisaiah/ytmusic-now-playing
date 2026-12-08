@@ -7,7 +7,7 @@
 // @downloadURL  https://raw.githubusercontent.com/schultzisaiah/ytmusic-now-playing/main/ytmusic-now-playing.user.js
 // @updateURL    https://raw.githubusercontent.com/schultzisaiah/ytmusic-now-playing/main/ytmusic-now-playing.user.js
 // @license      MIT
-// @version      3.9.1
+// @version      3.9.2
 // @description  A full-screen, album-art-driven "now playing" screen for YouTube Music in a Material 3 Expressive style: dynamic color from the cover, shape-morphing controls, wavy progress, spectrum analyzer and up-next queue. Press \ or click the monitor icon in the player bar.
 // @match        https://music.youtube.com/*
 // @grant        GM_xmlhttpRequest
@@ -465,6 +465,9 @@ ${PROPS}
 @media (max-aspect-ratio:4/5){
   #ytmnp.np-with-queue .np-stage{padding:9vh 6vw 34vh}
   #ytmnp .np-queue{display:flex;top:auto;left:0;right:0;bottom:3vh;width:auto;height:30vh;padding:0 8vw}
+  /* the visualizer runs behind the queue band here: make rows solid enough to read, and the bars quieter */
+  #ytmnp .np-qitem{background:color-mix(in srgb,var(--s1) 94%,transparent)}
+  #ytmnp .np-viz{opacity:.5}
   #ytmnp .np-qscroll{-webkit-mask-image:linear-gradient(transparent,#000 18px,#000 60%,transparent);mask-image:linear-gradient(transparent,#000 18px,#000 60%,transparent)}
 }
 
