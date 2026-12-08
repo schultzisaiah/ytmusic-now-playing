@@ -67,7 +67,11 @@ private fun hsl2rgb(h: Float, s: Float, l: Float): FloatArray {
 private fun col(c: FloatArray) = Color(c[0] / 255f, c[1] / 255f, c[2] / 255f)
 private fun dist(a: FloatArray, b: FloatArray) = hypot(hypot(a[0] - b[0], a[1] - b[1]), a[2] - b[2])
 
-/** Vivid hues per 15° slice ("accents") plus the most common colors ("dominant"), from a 64×64 copy. */
+/**
+ * Vivid hues per 15° slice ("accents") plus the most common colors ("dominant"), from a 64×64 copy.
+ * Kept in sync with the userscript's paletteFrom: a muted cover with fewer than 3 vivid hues
+ * (chroma ≥ .16) gets a second, softer pass (chroma ≥ .10) for more distinct hues.
+ */
 fun paletteFrom(src: Bitmap): Pal {
     val n = 64
     val bmp = Bitmap.createScaledBitmap(src.copy(Bitmap.Config.ARGB_8888, false), n, n, true)
@@ -77,28 +81,35 @@ fun paletteFrom(src: Bitmap): Pal {
     class Bucket { var n = 0; var r = 0f; var g = 0f; var b = 0f; var c = 0f }
     val buckets = HashMap<Int, Bucket>()
     val bins = Array(24) { Bucket() }
+    val soft = Array(24) { Bucket() } // chroma ≥ .10
     for (p in px) {
         val r = (p shr 16) and 255; val g = (p shr 8) and 255; val b = p and 255
         val key = ((r shr 4) shl 8) or ((g shr 4) shl 4) or (b shr 4)
         buckets.getOrPut(key) { Bucket() }.apply { this.n++; this.r += r; this.g += g; this.b += b }
         val (h, s, l) = rgb2hsl(r.toFloat(), g.toFloat(), b.toFloat()).let { Triple(it[0], it[1], it[2]) }
         val chroma = s * (1 - abs(2 * l - 1))
-        if (chroma >= 0.16f && l >= 0.15f && l <= 0.9f) {
-            bins[floor(h * 24).toInt() % 24].apply { this.n++; this.r += r; this.g += g; this.b += b; this.c += chroma }
+        if (chroma >= 0.1f && l >= 0.15f && l <= 0.9f) {
+            val k = floor(h * 24).toInt() % 24
+            if (chroma >= 0.16f) bins[k].apply { this.n++; this.r += r; this.g += g; this.b += b; this.c += chroma }
+            soft[k].apply { this.n++; this.r += r; this.g += g; this.b += b; this.c += chroma }
         }
     }
 
     class Cand(val i: Int, val share: Float, val rgb: FloatArray, val score: Float)
-    val cand = bins.mapIndexedNotNull { i, bn ->
+    fun ranked(set: Array<Bucket>) = set.mapIndexedNotNull { i, bn ->
         val share = bn.n / total
         if (bn.n == 0 || share < 0.004f) null
         else Cand(i, share, floatArrayOf(bn.r / bn.n, bn.g / bn.n, bn.b / bn.n), sqrt(share) * (0.35f + bn.c / bn.n))
     }.sortedByDescending { it.score }
     val accents = ArrayList<Cand>()
-    for (o in cand) {
-        if (accents.all { val d = abs(it.i - o.i); min(d, 24 - d) >= 2 }) accents += o
-        if (accents.size == 5) break
+    fun take(cand: List<Cand>) {
+        for (o in cand) {
+            if (accents.size == 5) break
+            if (accents.all { val d = abs(it.i - o.i); min(d, 24 - d) >= 2 }) accents += o
+        }
     }
+    take(ranked(bins))
+    if (accents.size < 3) take(ranked(soft)) // muted cover: add its softer, distinct hues
 
     val dom = buckets.values.map { o ->
         val rgb = floatArrayOf(o.r / o.n, o.g / o.n, o.b / o.n)

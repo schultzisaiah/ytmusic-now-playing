@@ -7,7 +7,7 @@
 // @downloadURL  https://raw.githubusercontent.com/schultzisaiah/ytmusic-now-playing/main/ytmusic-now-playing.user.js
 // @updateURL    https://raw.githubusercontent.com/schultzisaiah/ytmusic-now-playing/main/ytmusic-now-playing.user.js
 // @license      MIT
-// @version      3.9.2
+// @version      3.9.3
 // @description  A full-screen, album-art-driven "now playing" screen for YouTube Music in a Material 3 Expressive style: dynamic color from the cover, shape-morphing controls, wavy progress, spectrum analyzer and up-next queue. Press \ or click the monitor icon in the player bar.
 // @match        https://music.youtube.com/*
 // @grant        GM_xmlhttpRequest
@@ -1049,7 +1049,9 @@ ${PROPS}
   /* Two passes over a 64x64 copy of the cover:
      - "accents": vivid hues, found by sorting colorful pixels into 24 hue slices (15° each), so a yellow
        that covers 8% of a mostly-grey cover still counts. Each slice is ranked by how much of the cover it
-       covers and how colorful it is; up to 5 distinct hues (at least 30° apart) are kept.
+       covers and how colorful it is; up to 5 distinct hues (at least 30° apart) are kept. A muted cover
+       with fewer than 3 vivid hues gets a second, softer pass (chroma ≥ .10 instead of .16) for more
+       distinct hues, e.g. the dark olive leaves on a beige-and-red cover.
      - "dominant": the most common colors overall (used only when the cover has no real color). */
   function paletteFrom(bmp) {
     const N = 64, total = N * N;
@@ -1060,6 +1062,7 @@ ${PROPS}
     const d = x.getImageData(0, 0, N, N).data;
     const buckets = new Map();
     const bins = Array.from({ length: 24 }, () => ({ n: 0, r: 0, g: 0, b: 0, c: 0 }));
+    const soft = Array.from({ length: 24 }, () => ({ n: 0, r: 0, g: 0, b: 0, c: 0 })); // chroma ≥ .10
     for (let i = 0; i < d.length; i += 4) {
       const r = d[i], g = d[i + 1], b = d[i + 2];
       const key = ((r >> 4) << 8) | ((g >> 4) << 4) | (b >> 4);
@@ -1068,20 +1071,26 @@ ${PROPS}
       o.n++; o.r += r; o.g += g; o.b += b;
       const [hh, ss, ll] = rgb2hsl(r, g, b);
       const chroma = ss * (1 - Math.abs(2 * ll - 1));
-      if (chroma >= 0.16 && ll >= 0.15 && ll <= 0.9) {
-        const bin = bins[Math.floor(hh * 24) % 24];
-        bin.n++; bin.r += r; bin.g += g; bin.b += b; bin.c += chroma;
+      if (chroma >= 0.1 && ll >= 0.15 && ll <= 0.9) {
+        for (const set of chroma >= 0.16 ? [bins, soft] : [soft]) {
+          const bin = set[Math.floor(hh * 24) % 24];
+          bin.n++; bin.r += r; bin.g += g; bin.b += b; bin.c += chroma;
+        }
       }
     }
     const accents = [];
-    const cand = bins.map((bn, i) => ({ i, share: bn.n / total, chroma: bn.n ? bn.c / bn.n : 0, rgb: bn.n ? [bn.r / bn.n, bn.g / bn.n, bn.b / bn.n] : null }))
+    const ranked = (set) => set.map((bn, i) => ({ i, share: bn.n / total, chroma: bn.n ? bn.c / bn.n : 0, rgb: bn.n ? [bn.r / bn.n, bn.g / bn.n, bn.b / bn.n] : null }))
       .filter((o) => o.share >= 0.004)
       .map((o) => ({ ...o, score: Math.sqrt(o.share) * (0.35 + o.chroma) }))
       .sort((p, q) => q.score - p.score);
-    for (const o of cand) {
-      if (accents.every((a) => { const dd = Math.abs(a.i - o.i); return Math.min(dd, 24 - dd) >= 2; })) accents.push(o);
-      if (accents.length === 5) break;
-    }
+    const take = (cand) => {
+      for (const o of cand) {
+        if (accents.length === 5) break;
+        if (accents.every((a) => { const dd = Math.abs(a.i - o.i); return Math.min(dd, 24 - dd) >= 2; })) accents.push(o);
+      }
+    };
+    take(ranked(bins));
+    if (accents.length < 3) take(ranked(soft)); // muted cover: add its softer, distinct hues
     const dom = [...buckets.values()].map((o) => {
       const rgbv = [o.r / o.n, o.g / o.n, o.b / o.n];
       const [, ss, ll] = rgb2hsl(...rgbv);
