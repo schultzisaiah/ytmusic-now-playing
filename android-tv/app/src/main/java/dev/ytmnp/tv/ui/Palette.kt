@@ -113,32 +113,9 @@ fun paletteFrom(src: Bitmap): Pal {
     return Pal(accents.map { Accent(it.rgb, it.share) }, dominant.ifEmpty { listOf(floatArrayOf(139f, 123f, 255f)) })
 }
 
-/**
- * Visualizer colors, bass to treble: only colors actually in the cover. TV departure from
- * the web's vizStops, which invented a hue 60° away when a cover had one strong color,
- * pushed every color to ≥50% saturation and counted hues covering just 0.4% of the cover.
- *
- * Here: hues covering ≥2% of the cover, most prominent first, then the dominant colors
- * that have some color to them; lightness is only brought into a readable band
- * (45–72%); saturation is untouched. A single color becomes five shades of itself.
- */
-private fun vizColors(pal: Pal): List<Color> {
-    val real = pal.accents.filter { it.share >= 0.02f }.sortedByDescending { it.share }.map { it.rgb } +
-        pal.dominant.filter { val hsl = rgb2hsl(it); hsl[1] >= 0.15f && hsl[2] in 0.12f..0.92f }
-    val picked = ArrayList<FloatArray>()
-    for (c in real) { if (picked.all { dist(it, c) > 60 }) picked += c; if (picked.size == 5) break }
-    if (picked.isEmpty()) picked += pal.dominant.first()
-    fun readable(c: FloatArray, l: Float? = null): Color {
-        val hsl = rgb2hsl(c)
-        return col(hsl2rgb(hsl[0], hsl[1], l ?: hsl[2].coerceIn(0.45f, 0.72f)))
-    }
-    return if (picked.size == 1) {
-        val base = rgb2hsl(picked[0])[2].coerceIn(0.45f, 0.72f)
-        listOf(-0.08f, -0.03f, 0.04f, -0.03f, -0.08f).map { readable(picked[0], (base + it).coerceIn(0.4f, 0.8f)) }
-    } else {
-        val cs = picked.map { readable(it) }
-        List(5) { k -> cs[min(cs.size - 1, k * cs.size / 5)] }
-    }
+private fun tone(c: FloatArray, l: Float): FloatArray {
+    val hsl = rgb2hsl(c)
+    return hsl2rgb(hsl[0], if (hsl[1] < 0.12f) hsl[1] else (hsl[1] * 1.15f + 0.1f).coerceIn(0.5f, 1f), l)
 }
 
 /** Dark-theme roles, following Material's tone mapping (primary T80, container T30, surfaces T6–T22…). */
@@ -160,7 +137,13 @@ fun fromPalette(pal: Pal): Scheme {
     val n = chroma * 0.16f
     val nv = chroma * 0.22f
 
-    val viz = vizColors(pal)
+    val v1 = t(h1, chroma, 70); val v2 = t(h3, c3, 72); val v3 = t(h1, chroma, 86)
+    val acc = pal.accents.map { it.rgb }
+    val viz = when {
+        acc.isEmpty() -> listOf(v1, v2, v3, v2, v1)
+        acc.size == 1 -> listOf(0.56f, 0.64f, 0.74f, 0.64f, 0.56f).map { col(tone(acc[0], it)) }
+        else -> { val ts = acc.map { col(tone(it, 0.64f)) }; List(5) { k -> ts[min(ts.size - 1, k * ts.size / 5)] } }
+    }
     return Scheme(
         p = t(h1, chroma, 80), onP = t(h1, chroma, 20), pc = t(h1, chroma * 0.8f, 30), onPc = t(h1, chroma, 90),
         sc = t(h1, chroma * 0.32f, 27), onSc = t(h1, chroma * 0.4f, 90),

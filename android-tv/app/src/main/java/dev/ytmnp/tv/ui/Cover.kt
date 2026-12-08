@@ -37,6 +37,12 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
+import kotlin.math.roundToInt
+import androidx.compose.ui.graphics.asAndroidColorFilter
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.Constraints
@@ -101,6 +107,37 @@ class CoverMotion {
         return p
     }
 
+    /** True during a song change's bloom and half turn, when the outline isn't a plain cookie. */
+    fun morphing(nowMs: Long) = (nowMs - burstT0) in 0..1700
+
+    /** The cookie's scallop depth for this bass level (at most 40% shallower on the beat). */
+    fun amp(bass: Float) = 0.04f * (1 - 0.4f * ((bass - 0.5f) / 0.4f).coerceIn(0f, 1f))
+
+    /**
+     * Steady state, the outline is a fixed cookie turned by −rot: a pre-rendered alpha mask
+     * (one per quantized scallop depth) rotated in texture space, instead of tessellating a
+     * new anti-aliased path every frame.
+     */
+    private val masks = HashMap<Int, android.graphics.Bitmap>()
+    fun mask(bass: Float): android.graphics.Bitmap {
+        val level = (((0.04f - amp(bass)) / 0.016f) * 7).roundToInt().coerceIn(0, 7)
+        return masks.getOrPut(level) {
+            val a = 0.04f - level / 7f * 0.016f
+            val n = 512
+            val bmp = android.graphics.Bitmap.createBitmap(n, n, android.graphics.Bitmap.Config.ALPHA_8)
+            val p = android.graphics.Path()
+            for (i in 0 until 360) {
+                val t = i / 360f * TAU
+                val r = 1 - a + a * cos(12 * t)
+                val x = n * (0.5f + 0.5f * r * cos(t)); val y = n * (0.5f + 0.5f * r * sin(t))
+                if (i == 0) p.moveTo(x, y) else p.lineTo(x, y)
+            }
+            p.close()
+            android.graphics.Canvas(bmp).drawPath(p, android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG))
+            bmp
+        }
+    }
+
     private fun spinEase(x: Float) = if (x < 1f / 3) 4.5f * x * x else 1 - 0.5f * (1 - (x - 1f / 3) * 1.5f).pow(4)
 }
 
@@ -157,6 +194,9 @@ fun Cover(
         previous = null
     }
     val brushes = remember { HashMap<Pair<ImageBitmap, Size>, ShaderBrush>() }
+    val artShaders = remember { HashMap<Pair<ImageBitmap, Size>, android.graphics.Shader>() }
+    val maskPaint = remember { android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG or android.graphics.Paint.ANTI_ALIAS_FLAG) }
+    val nativeFilter = remember(dim) { if (dim <= 0.001f) null else (filter.asAndroidColorFilter()) }
     // The glow and shadow gradients only change with the colors (and size), not per frame.
     val glows = remember { HashMap<Long, Brush>() }
 
@@ -188,15 +228,53 @@ fun Cover(
             drawCircle(glows.getOrPut(half.toBits().toLong() shl 2 or 1) {
                 blurredDisc(shadowCenter, half * 0.96f, 25.px.toPx(), Color.Black.copy(alpha = 0.55f))
             }, shadowR, shadowCenter)
-            val path = if (Perf.on(Perf.COVER_CLIP)) motion.path(size, now, bass) else null
-            fun fill(brush: Brush, alpha: Float = 1f, filter: ColorFilter? = null) =
-                if (path != null) drawPath(path, brush, alpha = alpha, colorFilter = filter)
-                else drawRect(brush, alpha = alpha, colorFilter = filter)
-            fill(SolidColor(c.s2))
-            previous?.let { fill(brushes.getOrPut(it to size) { artBrush(it, size) }, 1f, filter) }
-            current?.let { fill(brushes.getOrPut(it to size) { artBrush(it, size) }, if (previous != null) fade.value else 1f, filter) }
+            if (Perf.on(Perf.COVER_CLIP) && !motion.morphing(now)) {
+                // Steady state: art masked by the rotated cookie mask, one quad per layer.
+                val mask = motion.mask(bass)
+                // DECAL: transparent outside the mask (CLAMP smeared the scallop tips that touch its edges).
+                val maskShader = android.graphics.BitmapShader(mask, android.graphics.Shader.TileMode.DECAL, android.graphics.Shader.TileMode.DECAL).apply {
+                    setLocalMatrix(android.graphics.Matrix().apply {
+                        setScale(size.width / mask.width, size.height / mask.height)
+                        postRotate(-Math.toDegrees(motion.rot.toDouble()).toFloat(), size.width / 2, size.height / 2)
+                    })
+                }
+                drawIntoCanvas { cv ->
+                    val nc = cv.nativeCanvas
+                    maskPaint.shader = maskShader; maskPaint.color = c.s2.toArgb(); maskPaint.colorFilter = null
+                    nc.drawRect(0f, 0f, size.width, size.height, maskPaint)
+                    fun art(img: ImageBitmap, alpha: Float) {
+                        val content = artShaders.getOrPut(img to size) { artShader(img, size) }
+                        maskPaint.shader = android.graphics.ComposeShader(maskShader, content, android.graphics.PorterDuff.Mode.SRC_IN)
+                        maskPaint.color = android.graphics.Color.BLACK
+                        maskPaint.alpha = (alpha * 255).roundToInt()
+                        maskPaint.colorFilter = nativeFilter
+                        nc.drawRect(0f, 0f, size.width, size.height, maskPaint)
+                    }
+                    previous?.let { art(it, 1f) }
+                    current?.let { art(it, if (previous != null) fade.value else 1f) }
+                }
+            } else {
+                // Song-change bloom/turn (and the perf switch): the live path, as before.
+                val path = if (Perf.on(Perf.COVER_CLIP)) motion.path(size, now, bass) else null
+                fun fill(brush: Brush, alpha: Float = 1f, filter: ColorFilter? = null) =
+                    if (path != null) drawPath(path, brush, alpha = alpha, colorFilter = filter)
+                    else drawRect(brush, alpha = alpha, colorFilter = filter)
+                fill(SolidColor(c.s2))
+                previous?.let { fill(brushes.getOrPut(it to size) { artBrush(it, size) }, 1f, filter) }
+                current?.let { fill(brushes.getOrPut(it to size) { artBrush(it, size) }, if (previous != null) fade.value else 1f, filter) }
+            }
             if (brushes.size > 6) brushes.keys.filter { it.first !== current && it.first !== previous }.forEach { brushes.remove(it) }
+            if (artShaders.size > 6) artShaders.keys.filter { it.first !== current && it.first !== previous }.forEach { artShaders.remove(it) }
         }
+    }
+}
+
+/** The art as a native shader, scaled and centred like object-fit: cover. */
+private fun artShader(img: ImageBitmap, size: Size): android.graphics.Shader {
+    val b = img.asAndroidBitmap()
+    val s = max(size.width / b.width, size.height / b.height)
+    return android.graphics.BitmapShader(b, android.graphics.Shader.TileMode.CLAMP, android.graphics.Shader.TileMode.CLAMP).apply {
+        setLocalMatrix(android.graphics.Matrix().apply { setScale(s, s); postTranslate((size.width - b.width * s) / 2, (size.height - b.height * s) / 2) })
     }
 }
 
