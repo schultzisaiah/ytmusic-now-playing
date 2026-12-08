@@ -113,20 +113,52 @@ class NowPlayingOverlayService : AccessibilityService() {
             val np = NowPlayingRepo.state.value
             // Music only: YouTube plays videos through the same session, and watching a video
             // looks exactly like "idle while playing". YouTube Music tracks carry an album;
-            // videos (talk shows, most music videos) don't.
-            val playing = np?.playback?.playing == true && np.track.album.isNotBlank()
+            // videos don't, unless YouTube is playing them in audio mode (see checkAudioMode).
+            val music = np != null && (np.track.album.isNotBlank() || np.track.id == audioModeTrack)
+            val playing = np?.playback?.playing == true
             val now = SystemClock.uptimeMillis()
             val interactive = getSystemService(PowerManager::class.java).isInteractive
             val snoozed = snoozeTrack != null && np?.track?.id == snoozeTrack && now < snoozeUntil
-            if (window == null && playing && interactive && !snoozed && now - lastKey >= settleMs) show()
+            val settled = window == null && playing && interactive && !snoozed && now - lastKey >= settleMs
+            if (settled && music) show()
+            else if (settled && np != null && checkedSettle != lastKey to np.track.id) {
+                // One look per settle (and per track); no match → wait for the next settle.
+                checkedSettle = lastKey to np.track.id
+                checkAudioMode(np.track.id)
+            }
             if (window != null) {
                 nothingSince = if (np == null) (if (nothingSince == 0L) now else nothingSince) else 0L
                 if (nothingSince != 0L && now - nothingSince > 10_000) hide()
-                // Playback moved on to a video (no album): get out of the way so it can be watched.
-                else if (np != null && np.track.album.isBlank()) { Log.i(TAG, "overlay: not a music track, closing"); hide() }
+                // Playback moved on to a video (no album, not audio mode): get out of the way.
+                else if (np != null && !music) { Log.i(TAG, "overlay: not a music track, closing"); hide() }
             }
             main.postDelayed(this, 1000)
         }
+    }
+
+    /** The track recognised as playing in YouTube's audio mode (treated as music). */
+    private var audioModeTrack: String? = null
+    private var checkedSettle: Pair<Long, String>? = null
+
+    /**
+     * A music video in YouTube's audio mode has no album and the same session as when its
+     * video plays, and YouTube's UI exposes nothing to accessibility. So look at the screen
+     * once: audio mode is a flat background with the thumbnail as a card in the middle.
+     */
+    private fun checkAudioMode(trackId: String) {
+        takeScreenshot(android.view.Display.DEFAULT_DISPLAY, mainExecutor, object : TakeScreenshotCallback {
+            override fun onSuccess(shot: ScreenshotResult) {
+                val hw = shot.hardwareBuffer
+                val small = try {
+                    val full = android.graphics.Bitmap.wrapHardwareBuffer(hw, shot.colorSpace) ?: return
+                    android.graphics.Bitmap.createScaledBitmap(full.copy(android.graphics.Bitmap.Config.ARGB_8888, false), 96, 54, true)
+                } finally { hw.close() }
+                val audio = AudioModeLayout.matches(small)
+                Log.i(TAG, "overlay: audio-mode check for '${NowPlayingRepo.state.value?.track?.title}': ${if (audio) "yes" else "no"}")
+                if (audio && NowPlayingRepo.state.value?.track?.id == trackId) { audioModeTrack = trackId; show() }
+            }
+            override fun onFailure(code: Int) { Log.i(TAG, "overlay: screenshot failed ($code)") }
+        })
     }
 
     /** Back means "not now": hold off until the next track, or [BACK_SNOOZE_MS] at most. */
