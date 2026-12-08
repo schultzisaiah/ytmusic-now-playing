@@ -195,7 +195,7 @@ fun Progress(np: NowPlaying, c: Scheme, tick: State<Long>, maxWidth: Dp, modifie
             drawRoundRect(c.p, Offset(hx - hw / 2, mid - hh / 2), Size(hw, hh), CornerRadius(hw / 2))
         }
         Row(Modifier.fillMaxWidth().padding(top = 2.px)) {
-            val style = TextStyle(fontFamily = Fonts.flex(ctx, 500), fontSize = 14.pxSp, color = c.onSv, fontFeatureSettings = "tnum")
+            val style = TextStyle(fontFamily = Fonts.flex(ctx, 500, 14f), fontSize = 14.pxSp, color = c.onSv, fontFeatureSettings = "tnum")
             RollingText(posText, style)
             Spacer(Modifier.weight(1f))
             RollingText(time(dur), style)

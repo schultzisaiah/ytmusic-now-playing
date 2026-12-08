@@ -71,14 +71,14 @@ private fun AccessPrompt(onOpenSettings: (() -> Unit)?) {
     Box(Modifier.fillMaxSize().background(c.s), contentAlignment = Alignment.Center) {
         Column(Modifier.widthIn(max = 560.dp).background(c.s2, RoundedCornerShape(28.dp)).padding(40.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Text("Let Now Playing see what's playing", style = TextStyle(fontFamily = Fonts.flex(ctx, 600), fontSize = 28.sp, color = c.onS))
+            Text("Let Now Playing see what's playing", style = TextStyle(fontFamily = Fonts.flex(ctx, 600, 56f), fontSize = 28.sp, color = c.onS))
             Text("Android shares the current song with apps that have notification access. " +
                 "Turn it on for Now Playing in Settings › Privacy › Special app access › Notification access.",
-                style = TextStyle(fontFamily = Fonts.flex(ctx, 400), fontSize = 18.sp, color = c.onSv, lineHeight = 26.sp))
+                style = TextStyle(fontFamily = Fonts.flex(ctx, 400, 36f), fontSize = 18.sp, color = c.onSv, lineHeight = 26.sp))
             if (onOpenSettings != null) {
                 Button(onOpenSettings, Modifier.focusRequester(focus).align(Alignment.End),
                     colors = ButtonDefaults.buttonColors(containerColor = c.pc, contentColor = c.onPc)) {
-                    Text("Open settings", style = TextStyle(fontFamily = Fonts.flex(ctx, 600), fontSize = 18.sp))
+                    Text("Open settings", style = TextStyle(fontFamily = Fonts.flex(ctx, 600, 36f), fontSize = 18.sp))
                 }
                 LaunchedEffect(Unit) { focus.requestFocus() }
             }

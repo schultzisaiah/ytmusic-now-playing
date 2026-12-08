@@ -24,8 +24,14 @@ Ported from the userscript with its exact values. CSS px become dp at 0.5, becau
 | Shape-morphing button group, thumbs pop, wavy progress with handle | `ui/Controls.kt` |
 | Analyser + bars visualizer (122 bars, dot peaks, 5 cover hues) | `media/Spectrum.kt` (output mix via `Visualizer(0)`, same smoothing, bands and dynamics) + `ui/Visualizer.kt` |
 | Stage layout, clock, burn-in drift, ambient idle | `ui/NowPlayingScreen.kt` |
+| Up next panel: history + current + Up next in one list resting on Up next, row glide (FLIP), ambient idle, end-of-queue centring | `ui/Queue.kt`, built from the session queue split around the active item |
+| `font-optical-sizing: auto` | `Fonts.flex(…, cssPx)` sets `opsz` to each text's CSS px size. Without it, display text sets ~6% wider than on the web |
 
-Not ported yet: the queue panel, the wave visualizer mode and the shape choice (Rounded/Circle). The toolbar isn't needed on a TV.
+Deliberately left out:
+- **Wave visualizer and Rounded/Circle shapes:** the TV is locked to bars and the cookie for now.
+- **The toolbar:** there's no pointer on a TV.
+- **The Autoplay switch and the "suggested" divider:** a media session has no Autoplay setting and doesn't mark suggestions.
+- **Reorder/remove:** Android's media controls can't do either. Jumping to a queue item (`skipToQueueItem`) is possible later with remote focus.
 
 The output-mix visualizer is shared by every app on the device. If another app already has it enabled, the capture size can't change, so `Spectrum` keeps whatever size is in use.
 

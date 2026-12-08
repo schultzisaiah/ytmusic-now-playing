@@ -1,6 +1,8 @@
 package dev.ytmnp.tv.ui
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -9,6 +11,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -80,13 +83,28 @@ fun NowPlayingScreen(np: NowPlaying?, v: Visuals, idle: Boolean, press: Press?, 
             .graphicsLayer { burnIn(tick) })
 
         // .np-top: the clock, padding 26px 32px
-        RollingText(clock(tick), TextStyle(fontFamily = Fonts.flex(ctx, 600, wdth = 110f), fontSize = 44.pxSp,
+        RollingText(clock(tick), TextStyle(fontFamily = Fonts.flex(ctx, 600, 44f, wdth = 110f), fontSize = 44.pxSp,
             letterSpacing = (-0.01).em, color = c.onS.copy(alpha = 0.85f), fontFeatureSettings = "tnum"),
             modifier = Modifier.padding(horizontal = 32.px, vertical = 26.px).graphicsLayer { burnIn(tick) })
 
+        // .np-queue, and .np-with-queue .np-stage { padding-right: calc(var(--qw) + 4vw) } (.8s spring-soft)
+        val parts = QueueParts.of(np)
+        val qw = queueWidth()
+        val stageEnd by animateDpAsState(if (parts != null) qw + vw * 4 else vw * 5, tween(800, easing = Ease.SpringSoft), label = "stageEnd")
+        // End of the queue, at rest: the panel slides away and the player glides to the true centre.
+        val atRest = parts != null && parts.next.isEmpty() && idle
+        val center by animateDpAsState(if (atRest) (qw - vw) / 2 else 0.dp, tween(1200, easing = CubicBezierEasing(0.3f, 0.7f, 0.2f, 1f)), label = "center")
+        val queueIn by animateFloatAsState(if (parts != null && !atRest) 1f else 0f, tween(600, easing = Ease.Css), label = "qIn")
+        val queueSlide by animateDpAsState(when { parts == null -> 48.px; atRest -> 60.px; else -> 0.dp }, tween(800, easing = Ease.SpringSoft), label = "qSlide")
+        if (parts != null || queueIn > 0f) {
+            QueuePanel(parts ?: QueueParts(emptyList(), null, emptyList()), np?.playback?.playing == true, c, idle,
+                Modifier.align(Alignment.TopEnd).width(qw).fillMaxHeight()
+                    .graphicsLayer { burnIn(tick); alpha = queueIn; translationX += queueSlide.toPx() })
+        }
+
         // .np-stage
-        BoxWithConstraints(Modifier.fillMaxSize().graphicsLayer { burnIn(tick) }
-            .padding(top = vh * 7, bottom = vh * 9, start = vw * 5, end = vw * 5)) {
+        BoxWithConstraints(Modifier.fillMaxSize().graphicsLayer { burnIn(tick); translationX += center.toPx() }
+            .padding(top = vh * 7, bottom = vh * 9, start = vw * 5, end = stageEnd)) {
             val cqw = maxWidth / 100
             val cqh = maxHeight / 100
             val artSize = min(cqh * 66, cqw * 44)
@@ -117,15 +135,17 @@ private fun Meta(np: NowPlaying?, c: Scheme, tick: State<Long>, press: Press?, c
     val b = (cqh * 9).coerceIn(46.px, 72.px) // --b
     // .np-meta: a column with a 1.4vh gap; progress adds 2.4cqh above it, controls 1cqh.
     Column(Modifier.width(width), verticalArrangement = Arrangement.spacedBy(vh * 1.4f)) {
-        AnimatedTitle(title, TextStyle(fontFamily = Fonts.flex(ctx, 750), fontWeight = FontWeight(750),
+        AnimatedTitle(title, TextStyle(fontFamily = Fonts.flex(ctx, 750, titleSize.value * 2), fontWeight = FontWeight(750),
             fontSize = titleSize.value.sp, lineHeight = 1.04.em, letterSpacing = (-0.02).em, color = c.onS),
             Modifier.padding(top = vh * 0.4f, bottom = titleSize * 0.06f))
         if (np == null) return@Column
-        SoftText(np.track.artist, TextStyle(fontFamily = Fonts.flex(ctx, 600), fontWeight = FontWeight(600),
-            fontSize = min(cqw * 3, cqh * 4.6f).coerceIn(16.px, 36.px).value.sp, color = c.p), delayMs = 300)
+        val artistSize = min(cqw * 3, cqh * 4.6f).coerceIn(16.px, 36.px)
+        SoftText(np.track.artist, TextStyle(fontFamily = Fonts.flex(ctx, 600, artistSize.value * 2), fontWeight = FontWeight(600),
+            fontSize = artistSize.value.sp, color = c.p), delayMs = 300)
         val album = listOfNotNull(np.track.album.ifEmpty { null }, np.track.year.takeIf { it > 0 }?.toString()).joinToString("  ·  ")
-        if (album.isNotEmpty()) SoftText(album, TextStyle(fontFamily = Fonts.flex(ctx, 400),
-            fontSize = min(cqw * 1.7f, cqh * 2.7f).coerceIn(13.px, 19.px).value.sp, color = c.onSv), delayMs = 420)
+        val albumSize = min(cqw * 1.7f, cqh * 2.7f).coerceIn(13.px, 19.px)
+        if (album.isNotEmpty()) SoftText(album, TextStyle(fontFamily = Fonts.flex(ctx, 400, albumSize.value * 2),
+            fontSize = albumSize.value.sp, color = c.onSv), delayMs = 420)
         Progress(np, c, tick, maxWidth = 640.px, Modifier.padding(top = cqh * 2.4f))
         Box(Modifier.padding(top = cqh * 1f).graphicsLayer { alpha = controlsAlpha }) {
             Controls(np, c, press, b, Modifier.width(min(width, 640.px)))

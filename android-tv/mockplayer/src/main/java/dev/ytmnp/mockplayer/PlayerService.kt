@@ -227,6 +227,7 @@ class PlayerService : Service() {
                 MediaSession.QueueItem(android.media.MediaDescription.Builder()
                     .setMediaId("v$i").setTitle(s.title).setSubtitle(s.artist)
                     .setIconBitmap(Bitmap.createScaledBitmap(cover(s.cover), 96, 96, true))
+                    .setExtras(android.os.Bundle().apply { putLong(MediaMetadata.METADATA_KEY_DURATION, s.secs * 1000L) })
                     .build(), i.toLong())
             })
             session.setQueueTitle("Up next")
