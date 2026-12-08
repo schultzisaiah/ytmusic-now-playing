@@ -90,14 +90,20 @@ fun NowPlayingScreen(np: NowPlaying?, v: Visuals, idle: Boolean, press: Press?, 
         // .np-queue, and .np-with-queue .np-stage { padding-right: calc(var(--qw) + 4vw) } (.8s spring-soft)
         val parts = QueueParts.of(np)
         val qw = queueWidth()
-        val stageEnd by animateDpAsState(if (parts != null) qw + vw * 4 else vw * 5, tween(800, easing = Ease.SpringSoft), label = "stageEnd")
+        val stageEndTarget = if (parts != null) qw + vw * QUEUE_GAP_VW else vw * 5
+        val stageEnd by animateDpAsState(stageEndTarget, tween(800, easing = Ease.SpringSoft), label = "stageEnd")
+        // The cover is centred vertically in the stage (7vh top, 9vh bottom) at min(66cqh, 44cqw).
+        val stageH = vh * 84
+        val coverTop = vh * 7 + (stageH - min(stageH * 0.66f, (conf.screenWidthDp.dp - vw * 5 - stageEndTarget) * 0.44f)) / 2
         // End of the queue, at rest: the panel slides away and the player glides to the true centre.
         val atRest = parts != null && parts.next.isEmpty() && idle
-        val center by animateDpAsState(if (atRest) (qw - vw) / 2 else 0.dp, tween(1200, easing = CubicBezierEasing(0.3f, 0.7f, 0.2f, 1f)), label = "center")
+        // Glide by half the extra right padding, so the player lands in the true centre.
+        val center by animateDpAsState(if (atRest) (qw + vw * QUEUE_GAP_VW - vw * 5) / 2 else 0.dp, tween(1200, easing = CubicBezierEasing(0.3f, 0.7f, 0.2f, 1f)), label = "center")
         val queueIn by animateFloatAsState(if (parts != null && !atRest) 1f else 0f, tween(600, easing = Ease.Css), label = "qIn")
         val queueSlide by animateDpAsState(when { parts == null -> 48.px; atRest -> 60.px; else -> 0.dp }, tween(800, easing = Ease.SpringSoft), label = "qSlide")
         if (parts != null || queueIn > 0f) {
-            QueuePanel(parts ?: QueueParts(emptyList(), null, emptyList()), np?.playback?.playing == true, c, idle,
+            // "Up next" rests 30px below the panel's top edge (queueAnchor), so put that edge 30px above the cover's.
+            QueuePanel(parts ?: QueueParts(emptyList(), null, emptyList()), np?.playback?.playing == true, c, idle, coverTop - 30.px,
                 Modifier.align(Alignment.TopEnd).width(qw).fillMaxHeight()
                     .graphicsLayer { burnIn(tick); alpha = queueIn; translationX += queueSlide.toPx() })
         }

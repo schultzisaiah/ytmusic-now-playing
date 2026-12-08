@@ -24,7 +24,7 @@ Ported from the userscript with its exact values. CSS px become dp at 0.5, becau
 | Shape-morphing button group, thumbs pop, wavy progress with handle | `ui/Controls.kt` |
 | Analyser + bars visualizer (122 bars, dot peaks, 5 cover hues) | `media/Spectrum.kt` (output mix via `Visualizer(0)`, same smoothing, bands and dynamics) + `ui/Visualizer.kt` |
 | Stage layout, clock, burn-in drift, ambient idle | `ui/NowPlayingScreen.kt` |
-| Up next panel: history + current + Up next in one list resting on Up next, row glide (FLIP), ambient idle, end-of-queue centring | `ui/Queue.kt`, built from the session queue split around the active item |
+| Up next panel: history + current + Up next in one list resting on Up next, row glide (FLIP), ambient idle, end-of-queue centring | `ui/Queue.kt`, built from the session queue split around the active item. **TV-specific sizing:** 18vw wide (web: 27vw), a 2vw gap to the player (web: 4vw), and "Up next" rests level with the cover's top edge, so the player dominates |
 | `font-optical-sizing: auto` | `Fonts.flex(…, cssPx)` sets `opsz` to each text's CSS px size. Without it, display text sets ~6% wider than on the web |
 
 Deliberately left out:

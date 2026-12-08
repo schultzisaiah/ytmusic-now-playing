@@ -56,9 +56,15 @@ import androidx.compose.ui.unit.lerp
 import dev.ytmnp.tv.media.NowPlaying
 import dev.ytmnp.tv.media.QueueEntry
 
-/** --qw: clamp(300px, 27vw, 420px). */
+/**
+ * Queue width. TV-specific: narrower than the web's --qw (clamp(300px, 27vw, 420px)),
+ * so the player dominates. At row size the longest titles and bylines still fit.
+ */
 @Composable
-fun queueWidth(): Dp = (LocalConfiguration.current.screenWidthDp.dp * 0.27f).coerceIn(300.px, 420.px)
+fun queueWidth(): Dp = (LocalConfiguration.current.screenWidthDp.dp * 0.18f).coerceIn(260.px, 360.px)
+
+/** Gap between the player column and the queue (the web uses 4vw). */
+const val QUEUE_GAP_VW = 2f
 
 /** Split the session queue around the current song, like YT Music's own panel. */
 class QueueParts(val past: List<QueueEntry>, val current: QueueEntry?, val next: List<QueueEntry>) {
@@ -77,14 +83,15 @@ private enum class Kind { Past, Current, Next }
 
 /**
  * The Up next panel (.np-queue): one scroller with Previously played, the current
- * song and Up next, resting on Up next with a sliver of history peeking. Rows glide
+ * song and Up next, resting on Up next with a sliver of history peeking. On the TV
+ * the resting point lines up with the cover's top edge, so the two columns read as one. Rows glide
  * to their new places when the song changes (the web's FLIP, as item animations).
  *
  * Ambient idle: cards dissolve, thumbs shrink to 40px circles, rows fade by distance,
  * history and durations disappear, the heading shrinks.
  */
 @Composable
-fun QueuePanel(parts: QueueParts, playing: Boolean, c: Scheme, idle: Boolean, modifier: Modifier = Modifier) {
+fun QueuePanel(parts: QueueParts, playing: Boolean, c: Scheme, idle: Boolean, top: Dp, modifier: Modifier = Modifier) {
     val ctx = LocalContext.current
     val density = LocalDensity.current
     val vh = LocalConfiguration.current.screenHeightDp.dp / 100
@@ -104,7 +111,8 @@ fun QueuePanel(parts: QueueParts, playing: Boolean, c: Scheme, idle: Boolean, mo
         state.animateScrollToItem(headIndex, offset)
     }
 
-    Box(modifier.padding(top = vh * 14, end = 32.px, bottom = vh * 17, start = 16.px)) {
+    // [top]: where the list's resting point lines up with the cover's top edge (see NowPlayingScreen).
+    Box(modifier.padding(top = top, end = 32.px, bottom = vh * 17, start = 16.px)) {
         LazyColumn(
             state = state,
             userScrollEnabled = false,
