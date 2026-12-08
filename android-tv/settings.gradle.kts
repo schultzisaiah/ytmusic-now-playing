@@ -5,4 +5,4 @@ dependencyResolutionManagement {
     repositories { google(); mavenCentral() }
 }
 rootProject.name = "ytmnp-tv"
-include(":probe", ":mockplayer")
+include(":app", ":probe", ":mockplayer")

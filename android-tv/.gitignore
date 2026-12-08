@@ -4,3 +4,6 @@ local.properties
 .idea/
 *.iml
 .kotlin/
+
+# Google Sans Flex, converted locally from dev/mock/gsf.woff2 (see README)
+app/fonts/

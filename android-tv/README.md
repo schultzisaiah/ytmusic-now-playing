@@ -2,6 +2,40 @@
 
 Bringing the now-playing screen to Google TV as a native app. Work in progress on the `android-tv` branch.
 
+## `app/`: Now Playing
+
+A Compose app (`dev.ytmnp.tv`) with two surfaces that share one screen (`ui/NowPlayingHost`):
+
+- **`MainActivity`**, opened from the launcher. Remote: OK = play/pause, ◀ ▶ = previous/next, ▲ = like. The controls and times fade after 3 s (ambient idle); the first key press after that only wakes them. It keeps the screen on while music plays.
+- **`NowPlayingDream`**, the screensaver: the same screen, always idle. DreamService isn't a LifecycleOwner, so it supplies the lifecycle and saved-state owners Compose needs.
+
+How it maps to the userscript:
+
+| Userscript | Here |
+|---|---|
+| Reading YT Music's page | `media/NowPlaying.kt`: `NowPlayingRepo` follows the best media session (YT Music first, then whatever is playing), via notification-listener access |
+| Dynamic color | `ui/Palette.kt`, a straight port of `paletteFrom` / `scheme` / `vizStops`, so both pick the same colors from a cover |
+| Cookie cover, half-turn and bloom on song change | `MaterialShapes.Cookie12Sided`. `PolygonShape` turns the outline, not the art |
+| Letters spring in, background sweep, wavy progress, Play shape morph, burn-in drift | `ui/NowPlayingScreen.kt` |
+| Google Sans Flex, `ROND` 100 | `ui/Theme.kt` loads `gsf.ttf` from assets (`app/fonts/`, git-ignored) and falls back to the system font |
+
+Like/dislike are matched on the custom action's id and label. A label starting with "Remove …" counts as active, which is Mock Music's convention. **Check this against YT Music on a real device.**
+
+The font is converted locally from the web harness's copy (needs `fonttools` and `brotli`):
+
+```sh
+python3 dev/make_assets.py
+python3 -c "from fontTools.ttLib import TTFont; f=TTFont('dev/mock/gsf.woff2'); f.flavor=None; f.save('android-tv/app/fonts/gsf.ttf')"
+```
+
+Build needs compileSdk 37.1 (Compose 1.13 / Material 3 1.5); `targetSdk` stays 36.
+
+```sh
+./gradlew :app:assembleDebug && adb install -r app/build/outputs/apk/debug/app-debug.apk
+adb shell cmd notification allow_listener dev.ytmnp.tv/dev.ytmnp.tv.media.NowPlayingListener
+adb shell settings put secure screensaver_components dev.ytmnp.tv/dev.ytmnp.tv.NowPlayingDream
+```
+
 ## `mockplayer/`: Mock Music, a stand-in for YT Music
 
 YouTube won't run on the emulator, so this app plays YT Music's part, the way `dev/mock/index.html` does for the userscript. It publishes an ordinary media session with the made-up songs and covers and plays the 104-bpm loop. It needs `python3 dev/make_assets.py` first, because its assets come from `dev/mock` (git-ignored).
