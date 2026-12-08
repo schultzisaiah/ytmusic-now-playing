@@ -79,7 +79,8 @@ When adding a feature that touches YT Music's page, add a `HEALTH` entry, gate t
 ## Design decisions (from the owner's feedback, so don't regress these)
 
 - **Material 3 Expressive throughout:** tonal color roles from the cover, shape morphing with spring easing, Google Sans Flex with `ROND` 100, M3-style tooltips (label + state line + shortcut key chip) on every control. No native `title` tooltips inside the overlay.
-- **Color:** vivid hues are found per hue slice (24 × 15°), so a small yellow on a grey cover still wins (Material's "source color" behavior). The visualizer spreads up to 5 cover hues from bass to treble.
+- **Color:** vivid hues are found per hue slice (24 × 15°), so a small yellow on a grey cover still wins (Material's "source color" behavior). The visualizer spreads up to 5 cover hues from bass to treble. A muted cover with fewer than 3 vivid hues (chroma ≥ .16) gets a second, softer pass (≥ .10) for more distinct hues (e.g. dark olive leaves on a beige-and-red cover).
+- **The color-finder is shared with the Android TV app** (on the `android-tv` branch for now: `android-tv/app/.../ui/Palette.kt`, a straight port of `paletteFrom` / `scheme` / `vizStops`). Change both together, with the same numbers.
 - **Calm by default.** The control row is `dislike · prev · PLAY · next · like`, centred under the progress bar. Only Play is a filled shape; the others are icon buttons; thumbs are small and dim until active.
 - **Highlighting:** only the **Now playing** row is highlighted in the queue. The next-up row looks like every other row.
 - **Ambient idle (3 s):** controls, toolbar, Autoplay switch, history, durations and the empty-queue heading fade away; queue rows lose their cards; at the end of the queue the player glides to the true centre.
