@@ -29,6 +29,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.graphics.shapes.toPath
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asAndroidPath
@@ -40,12 +41,9 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
-import kotlin.math.PI
-import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.roundToInt
-import kotlin.math.sin
 
 /**
  * The cover, pre-blurred for the background. CSS blurs the full-size image by 90 px;
@@ -212,47 +210,72 @@ fun Background(backdrop: ImageBitmap?, popKey: Int, c: Scheme, origin: Offset) {
 }
 
 /**
- * .np-deco: the two slowly spinning Material shapes, a 9-lobe one in the primary
- * container color (95vh, bottom-left, 150 s per turn) and a 4-lobe one in the tertiary
- * container color (62vh, top-right, 200 s per turn, the other way).
+ * .np-deco: two slowly spinning Material 3 Expressive shapes, a 9-sided Cookie in the
+ * primary container color (95vh, bottom-left, 150 s per turn) and a 4-leaf Clover in the
+ * tertiary container color (62vh, top-right, 200 s per turn the other way). The web
+ * version draws the same outlines (exported from these, see [decoOutlines]).
  *
  * Cheap on a weak TV GPU: each shape is baked once as a white half-resolution mask only
  * as big as itself, then drawn tinted with the current colors (so color transitions cost
- * nothing) and rotated as a textured quad. The earlier version baked them into a
- * full-screen layer, which blended every pixel of the screen.
+ * nothing) and rotated as a textured quad.
  */
 @Composable
 private fun SpinningShapes(c: Scheme) {
     val spin = rememberInfiniteTransition(label = "deco")
     val a by spin.animateFloat(0f, 360f, infiniteRepeatable(tween(150_000, easing = androidx.compose.animation.core.LinearEasing)), label = "a")
     val b by spin.animateFloat(360f, 0f, infiniteRepeatable(tween(200_000, easing = androidx.compose.animation.core.LinearEasing)), label = "b")
-    val masks = remember { HashMap<Pair<Int, Int>, ImageBitmap>() } // (lobes, side px) → mask
+    val masks = remember { HashMap<Pair<Int, Int>, ImageBitmap>() } // (shape, side px) → mask
     Canvas(Modifier.fillMaxSize()) {
         val vh = size.height / 100f
-        fun shape(lobes: Int, amp: Float, side: Float, topLeft: Offset, deg: Float, color: Color) {
+        fun shape(which: Int, side: Float, topLeft: Offset, deg: Float, color: Color) {
             val px = (side / 2).roundToInt().coerceAtLeast(8) // half resolution: soft shapes at 32–42% alpha
-            val mask = masks.getOrPut(lobes to px) { blobMask(lobes, amp, px) }
+            val mask = masks.getOrPut(which to px) { shapeMask(decoOutlines()[which], px) }
             rotate(deg, pivot = Offset(topLeft.x + side / 2, topLeft.y + side / 2)) {
                 drawImage(mask, dstOffset = IntOffset(topLeft.x.roundToInt(), topLeft.y.roundToInt()),
                     dstSize = IntSize(side.roundToInt(), side.roundToInt()),
                     colorFilter = ColorFilter.tint(color, BlendMode.SrcIn), filterQuality = FilterQuality.Low)
             }
         }
-        // .np-deco.a: 95vh, left −30vh, bottom −42vh, pc @ .42, 9 lobes
-        shape(9, 0.07f, 95 * vh, Offset(-30 * vh, size.height + 42 * vh - 95 * vh), a, c.pc.copy(alpha = 0.42f))
-        // .np-deco.b: 62vh, right −16vh, top −24vh, tc @ .32, 4 lobes
-        shape(4, 0.16f, 62 * vh, Offset(size.width + 16 * vh - 62 * vh, -24 * vh), b, c.tc.copy(alpha = 0.32f))
+        // .np-deco.a: 95vh, left −30vh, bottom −42vh, pc @ .42 (9-sided Cookie)
+        shape(0, 95 * vh, Offset(-30 * vh, size.height + 42 * vh - 95 * vh), a, c.pc.copy(alpha = 0.42f))
+        // .np-deco.b: 62vh, right −16vh, top −24vh, tc @ .32 (4-leaf Clover)
+        shape(1, 62 * vh, Offset(size.width + 16 * vh - 62 * vh, -24 * vh), b, c.tc.copy(alpha = 0.32f))
     }
 }
 
-/** The userscript's polar blob, r = 1 − amp + amp·cos(lobes·θ), as a white mask of [px]×[px]. */
-private fun blobMask(lobes: Int, amp: Float, px: Int): ImageBitmap {
+/**
+ * The decoration outlines as points in a unit square, from Compose's official
+ * MaterialShapes (Cookie9Sided, Clover4Leaf): sampled evenly along each outline and fitted
+ * to the square, centred. The userscript embeds the same points.
+ */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+fun decoOutlines(): List<FloatArray> = outlines ?: listOf(
+    androidx.compose.material3.MaterialShapes.Cookie9Sided,
+    androidx.compose.material3.MaterialShapes.Clover4Leaf,
+).map { outlinePoints(it, 240) }.also { outlines = it }
+private var outlines: List<FloatArray>? = null
+
+private fun outlinePoints(poly: androidx.graphics.shapes.RoundedPolygon, n: Int): FloatArray {
+    val path = poly.toPath(android.graphics.Path())
+    val bounds = android.graphics.RectF().also { path.computeBounds(it, true) }
+    val scale = 1f / max(bounds.width(), bounds.height())
+    val ox = (1f - bounds.width() * scale) / 2 - bounds.left * scale
+    val oy = (1f - bounds.height() * scale) / 2 - bounds.top * scale
+    val pm = android.graphics.PathMeasure(path, true)
+    val out = FloatArray(n * 2); val pos = FloatArray(2)
+    for (i in 0 until n) {
+        pm.getPosTan(pm.length * i / n, pos, null)
+        out[i * 2] = pos[0] * scale + ox; out[i * 2 + 1] = pos[1] * scale + oy
+    }
+    return out
+}
+
+/** A white mask of [px]×[px] filled with a unit-square outline. */
+private fun shapeMask(points: FloatArray, px: Int): ImageBitmap {
     val bmp = android.graphics.Bitmap.createBitmap(px, px, android.graphics.Bitmap.Config.ARGB_8888)
     val path = android.graphics.Path()
-    for (i in 0 until 200) {
-        val t = i / 200f * 2 * PI.toFloat()
-        val r = 1 - amp + amp * cos(lobes * t)
-        val x = px * (0.5f + 0.5f * r * cos(t)); val y = px * (0.5f + 0.5f * r * sin(t))
+    for (i in 0 until points.size / 2) {
+        val x = points[i * 2] * px; val y = points[i * 2 + 1] * px
         if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
     }
     path.close()

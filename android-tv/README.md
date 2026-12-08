@@ -73,6 +73,8 @@ adb shell settings put secure accessibility_enabled 1
 adb shell settings put secure screensaver_components dev.ytmnp.tv/dev.ytmnp.tv.NowPlayingDream
 ```
 
+**Shared with the userscript:** the color-finder (`ui/Palette.kt` = `paletteFrom` / `scheme` / `vizStops`) and the background shapes (`decoOutlines()` = the userscript's `DECO`). Change both together. To regenerate `DECO` after changing the shapes: `adb shell am broadcast -a dev.ytmnp.tv.OVERLAY --es do dumpshapes`, pull `/sdcard/Android/data/dev.ytmnp.tv/files/shapes.json`, and embed it (×100, one decimal).
+
 Debug commands (shell only): `adb shell am broadcast -a dev.ytmnp.tv.OVERLAY --es do show|hide|dumpart`, `--es do idle --ei seconds N`, `--es do perf --ei off <mask>` (see `ui/Perf.kt`). Simulated key presses (`input keyevent`, the emulator console) never reach an accessibility service, so remote behavior needs a real remote.
 
 **Performance on the Streamer** went from 1.6 to ~47 fps:

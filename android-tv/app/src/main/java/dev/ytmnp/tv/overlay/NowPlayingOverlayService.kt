@@ -163,6 +163,15 @@ class NowPlayingOverlayService : AccessibilityService() {
                     f.outputStream().use { bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
                     Log.i(TAG, "art ${bmp.width}x${bmp.height} saved to $f")
                 }
+                "dumpshapes" -> {
+                    // Debug: export the decoration outlines for the userscript (same shapes on both).
+                    val f = java.io.File(getExternalFilesDir(null), "shapes.json")
+                    val json = dev.ytmnp.tv.ui.decoOutlines().joinToString(",", "[", "]") { pts ->
+                        pts.joinToString(",", "[", "]") { "%.4f".format(java.util.Locale.US, it) }
+                    }
+                    f.writeText(json)
+                    Log.i(TAG, "shapes saved to $f")
+                }
                 "idle" -> { settleMs = i.getIntExtra("seconds", 8) * 1000L; Log.i(TAG, "opens after ${settleMs / 1000}s settled") }
             }
         }
