@@ -11,13 +11,23 @@ A Compose app (`dev.ytmnp.tv`) with two surfaces that share one screen (`ui/NowP
 
 How it maps to the userscript:
 
+Ported from the userscript with its exact values. CSS px become dp at 0.5, because a 1080p TV is 960 dp wide; vh/vw/cq units map directly.
+
 | Userscript | Here |
 |---|---|
 | Reading YT Music's page | `media/NowPlaying.kt`: `NowPlayingRepo` follows the best media session (YT Music first, then whatever is playing), via notification-listener access |
-| Dynamic color | `ui/Palette.kt`, a straight port of `paletteFrom` / `scheme` / `vizStops`, so both pick the same colors from a cover |
-| Cookie cover, half-turn and bloom on song change | `MaterialShapes.Cookie12Sided`. `PolygonShape` turns the outline, not the art |
-| Letters spring in, background sweep, wavy progress, Play shape morph, burn-in drift | `ui/NowPlayingScreen.kt` |
-| Google Sans Flex, `ROND` 100 | `ui/Theme.kt` loads `gsf.ttf` from assets (`app/fonts/`, git-ignored) and falls back to the system font |
+| Dynamic color (`paletteFrom` / `scheme` / `vizStops`) | `ui/Palette.kt`, a straight port |
+| Spring easings (`--spring`, `--spring-soft` as CSS `linear()`) | `ui/Motion.kt`: `cssLinear()` parses the same strings; `cssBlur()` matches CSS blur σ |
+| Background: blurred cover, tint, two spinning blobs, shade, the soft-edged sweep | `ui/Background.kt`. The 90 px blur is a pre-blurred 48 px copy, stretched |
+| Cover: polar cookie, slow turn, 8-petal bloom + half turn, beat flattening and pulse, glow, drop shadow, pop, paused dimming | `ui/Cover.kt` (`CoverMotion` is `updateShape()`) |
+| Title letters (in/out with blur), artist/album soft-in, rolling digits | `ui/Text.kt`. The title is laid out once; each glyph is its own layer |
+| Shape-morphing button group, thumbs pop, wavy progress with handle | `ui/Controls.kt` |
+| Analyser + bars visualizer (122 bars, dot peaks, 5 cover hues) | `media/Spectrum.kt` (output mix via `Visualizer(0)`, same smoothing, bands and dynamics) + `ui/Visualizer.kt` |
+| Stage layout, clock, burn-in drift, ambient idle | `ui/NowPlayingScreen.kt` |
+
+Not ported yet: the queue panel, the wave visualizer mode and the shape choice (Rounded/Circle). The toolbar isn't needed on a TV.
+
+The output-mix visualizer is shared by every app on the device. If another app already has it enabled, the capture size can't change, so `Spectrum` keeps whatever size is in use.
 
 Like/dislike are matched on the custom action's id and label. A label starting with "Remove …" counts as active, which is Mock Music's convention. **Check this against YT Music on a real device.**
 

@@ -23,6 +23,7 @@ data class Track(
     val title: String,
     val artist: String,
     val album: String,
+    val year: Long,
     val durationMs: Long,
     val art: Bitmap?,
 )
@@ -152,7 +153,7 @@ object NowPlayingRepo {
             ?: md.getBitmap(MediaMetadata.METADATA_KEY_ART)
             ?: md.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON)
         val id = md.getString(MediaMetadata.METADATA_KEY_MEDIA_ID) ?: "$title\u0000$artist"
-        val track = Track(id, title, artist, album, md.getLong(MediaMetadata.METADATA_KEY_DURATION), art)
+        val track = Track(id, title, artist, album, md.getLong(MediaMetadata.METADATA_KEY_YEAR), md.getLong(MediaMetadata.METADATA_KEY_DURATION), art)
 
         val playback = Playback(
             playing = st?.state == PlaybackState.STATE_PLAYING,

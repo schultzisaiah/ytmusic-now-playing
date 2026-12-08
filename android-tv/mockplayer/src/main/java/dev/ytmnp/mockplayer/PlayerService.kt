@@ -37,18 +37,18 @@ import android.util.Log
  */
 class PlayerService : Service() {
 
-    data class Song(val title: String, val artist: String, val album: String, val secs: Int, val cover: String)
+    data class Song(val title: String, val artist: String, val album: String, val secs: Int, val cover: String, val year: Long = 2026)
 
     companion object {
         const val TAG = "MockMusic"
         val SONGS = listOf(
-            Song("Glass Harbor", "The Midnight Orchard", "Tidal Rooms", 203, "neon"),
-            Song("Morning Signal", "Analog Saints", "Low Orbit", 185, "field"),
+            Song("Glass Harbor", "The Midnight Orchard", "Neon Tide", 203, "neon", 2026),
+            Song("Morning Signal", "Analog Saints", "Field Notes", 185, "field", 2025),
             Song("Harbor Lights", "Cassia Vale", "Ember Season", 260, "static"),
             Song("Open Water", "Hollow Pines", "Copper Sky", 231, "orbit"),
             Song("Paper Satellites", "Lumen Drive", "Night Ferry", 221, "field"),
             Song("Slow Fireworks", "Hollow Pines", "Copper Sky", 252, "neon"),
-            Song("Cartography", "The Midnight Orchard", "Tidal Rooms", 208, "orbit"),
+            Song("Cartography", "The Midnight Orchard", "Field Notes", 208, "field", 2025),
             Song("Saltwater Radio", "June Static", "Undertow", 179, "static"),
         )
         const val LIKE = "LIKE"
@@ -198,6 +198,7 @@ class PlayerService : Service() {
             .putString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE, song.title)
             .putString(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE, song.artist)
             .putLong(MediaMetadata.METADATA_KEY_DURATION, song.secs * 1000L)
+            .putLong(MediaMetadata.METADATA_KEY_YEAR, song.year)
             .putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, cover(song.cover))
             .build())
         Log.i(TAG, "now playing #$i ${song.title}")

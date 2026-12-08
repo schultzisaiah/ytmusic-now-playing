@@ -12,6 +12,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
@@ -24,22 +25,42 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.graphics.asImageBitmap
+import dev.ytmnp.tv.media.Spectrum
+import kotlinx.coroutines.delay
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.ytmnp.tv.media.NowPlayingRepo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** Shared by the app and the screensaver: state, colors from the cover, and the access prompt. */
+/** Shared by the app and the screensaver: state, colors and backdrop from the cover, audio, and the access prompt. */
 @Composable
 fun NowPlayingHost(idle: Boolean, press: Press?, onOpenSettings: (() -> Unit)?) {
+    val ctx = LocalContext.current
     val np by NowPlayingRepo.state.collectAsStateWithLifecycle()
     val access by NowPlayingRepo.access.collectAsStateWithLifecycle()
     val art = np?.track?.art
     // Keyed on the song, not the bitmap: players re-send metadata (new Bitmap objects) often.
-    val scheme by produceState(Scheme.Default, np?.track?.id, art != null) {
-        value = withContext(Dispatchers.Default) { Scheme.fromBitmap(art) }
+    val visuals by produceState(Visuals(Scheme.Default, null, null, 0), np?.track?.id, art != null) {
+        value = withContext(Dispatchers.Default) {
+            if (art == null) Visuals(Scheme.Default, null, null, 0)
+            else {
+                val backdrop = blurredBackdrop(art)
+                // Same album → same cover → no background sweep or cover pop.
+                val key = IntArray(backdrop.width * backdrop.height).also { backdrop.readPixels(it) }.contentHashCode()
+                val prev = value
+                if (key == prev.artKey && prev.backdrop != null) Visuals(prev.scheme, art.asImageBitmap(), prev.backdrop, key)
+                else Visuals(Scheme.fromBitmap(art), art.asImageBitmap(), backdrop, key)
+            }
+        }
     }
-    if (!access) AccessPrompt(onOpenSettings) else NowPlayingScreen(np, scheme, idle, press)
+    // The audio tap starts once RECORD_AUDIO is granted (the activity asks for it).
+    val spectrum = remember { Spectrum() }
+    DisposableEffect(Unit) { onDispose { spectrum.stop() } }
+    LaunchedEffect(Unit) {
+        while (!spectrum.running) { spectrum.start(ctx); delay(2000) }
+    }
+    if (!access) AccessPrompt(onOpenSettings) else NowPlayingScreen(np, visuals, idle, press, spectrum)
 }
 
 @Composable
