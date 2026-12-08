@@ -7,7 +7,7 @@
 // @downloadURL  https://raw.githubusercontent.com/schultzisaiah/ytmusic-now-playing/main/ytmusic-now-playing.user.js
 // @updateURL    https://raw.githubusercontent.com/schultzisaiah/ytmusic-now-playing/main/ytmusic-now-playing.user.js
 // @license      MIT
-// @version      3.10.0
+// @version      3.10.1
 // @description  A full-screen, album-art-driven "now playing" screen for YouTube Music (and music on YouTube) in a Material 3 Expressive style: dynamic color from the cover, shape-morphing controls, wavy progress, spectrum analyzer and up-next queue. Press \ or click the monitor icon in the player bar.
 // @match        https://music.youtube.com/*
 // @match        https://www.youtube.com/*
@@ -1048,6 +1048,8 @@ ${PROPS}
     const img = new Image();
     img.onload = () => {
       if (S.artUrl !== url) return;
+      // a missing maxresdefault.jpg is a 404 that still sends an image (YouTube's grey 120×90 "…" placeholder)
+      if (/ytimg\.com\/vi/.test(url) && img.naturalWidth <= 120) { img.onerror(); return; }
       const first = !E.artA.classList.contains('on') && !E.artB.classList.contains('on');
       crossfade(E.artA, E.artB, url);
       if (first || !S.open) crossfade(E.bgA, E.bgB, url); else { sweepBg(url); if (S.burstWait) { clearTimeout(S.burstWait); S.burstWait = 0; startBurst(); } }
