@@ -61,10 +61,12 @@ private const val GAP = 1
  * A QR code for the playing song, so a guest can open it on their phone: song.link when
  * the album matched on iTunes, else a YouTube Music search (see [SongLink]).
  *
- * A round badge: the real code (light dots, finder patterns in the cover's primary color)
- * stays square, upright and still in the middle of a translucent dark tonal disc;
- * decorative dots in the same style fill the rest of the disc, and "SCAN FOR THIS SONG"
- * orbits it on the backdrop in a soft tone of the primary, turning slowly. On each song the dots ripple out from the centre with
+ * A round badge made of modules: the real code (light dots on a solid dark rounded
+ * square, finder patterns in the cover's primary color) stays square, upright and still
+ * in the middle; around it, out to a circle, every position is a dot (dark, with a light
+ * one on top where "filled"), getting fainter ring by ring with a little steady noise,
+ * like a halftone. "SCAN FOR THIS SONG" orbits it on the backdrop in a soft tone of the
+ * cover's tertiary color, turning slowly. On each song the dots ripple out from the centre with
  * a spring. Burn-in: it's only up for [SHOW_MS] after opening, a song change or remote
  * input, then fades; it changes with every song and drifts with the screen.
  */
@@ -103,7 +105,7 @@ fun ShareCode(np: NowPlaying?, c: Scheme, idle: Boolean, tick: State<Long>, modi
     val ink = c.onS.copy(alpha = 0.88f)                        // the screen's text color
     val accent = c.p                                           // the cover's primary
     val measurer = rememberTextMeasurer()
-    // The label orbits on the backdrop in a soft tone of the cover's primary, like the finder patterns.
+    // The label orbits on the backdrop in a soft tone of the cover's tertiary color.
     val labelStyle = TextStyle(fontFamily = Fonts.flex(ctx, 600, 20f, wdth = 110f), fontSize = 10.sp, color = c.t.copy(alpha = 0.6f))
 
     Box(modifier.size(BADGE).graphicsLayer { this.alpha = alpha }) {
@@ -112,12 +114,18 @@ fun ShareCode(np: NowPlaying?, c: Scheme, idle: Boolean, tick: State<Long>, modi
             val r = size.minDimension / 2
             val center = Offset(r, r)
             val field = r - RING.toPx()                         // the dots stay inside the label ring
-            drawCircle(pane, field + 2.dp.toPx(), center)      // the pane covers only the dots; the label orbits on the backdrop
             val n = badge.code.width
             // The code's corners sit just inside the label ring (the gap only separates the
             // decorative dots from the code; the ring can hug its corners).
             val cell = field / (n / sqrt(2f) + 0.35f)
             val origin = center - Offset(n * cell / 2, n * cell / 2)
+            // The pane: solid only behind the real code (its contrast is what scanners need).
+            // Around it there is no pane: every decorative position is a dot, dark or light,
+            // so the circle is made of modules all the way out. The label orbits on the backdrop.
+            val codeRect = androidx.compose.ui.geometry.RoundRect(origin.x - GAP * cell, origin.y - GAP * cell,
+                origin.x + (n + GAP) * cell, origin.y + (n + GAP) * cell, CornerRadius(2.5f * cell))
+            val codePath = androidx.compose.ui.graphics.Path().apply { addRoundRect(codeRect) }
+            drawPath(codePath, pane)
             val reach = field / cell                            // in modules from the centre
             val p = ripple.value
             fun dot(x: Int, y: Int, color: Color, radius: Float) {
@@ -135,7 +143,15 @@ fun ShareCode(np: NowPlaying?, c: Scheme, idle: Boolean, tick: State<Long>, modi
                 if (x in -GAP until n + GAP && y in -GAP until n + GAP) continue
                 val d = hypot(x + 0.5f - n / 2f, y + 0.5f - n / 2f)
                 if (d > reach - 0.6f) continue
-                if (badge.filled(x, y)) dot(x, y, ink.copy(alpha = ink.alpha * 0.8f), cell * 0.38f)
+                // Fainter by whole rings of modules (a step per module outward, not a smooth
+                // gradient), with a little per-dot noise; never below ~25%.
+                val rings = (reach - (n / 2f + GAP)).coerceAtLeast(1f)
+                val ring = (d - (n / 2f + GAP)).toInt().coerceAtLeast(0)
+                val step = 1f - 0.65f * (ring / rings).coerceIn(0f, 1f)
+                val fade = (step * (0.8f + 0.4f * badge.noise(x, y))).coerceIn(0.25f, 1f)
+                // A dark module everywhere (the pane, as dots), a light one on top where "filled".
+                dot(x, y, pane.copy(alpha = (pane.alpha * 1.6f * fade).coerceAtMost(1f)), cell * 0.48f)
+                if (badge.filled(x, y)) dot(x, y, ink.copy(alpha = ink.alpha * 0.8f * fade), cell * 0.38f)
             }
             // Finder patterns: a ring and a centre in the accent color, springing in first.
             val fs = rippleScale(p, 0.25f)
@@ -195,5 +211,12 @@ private class Badge(val code: ByteMatrix, seed: Int) {
         h = (h xor (h ushr 33)) * -0xae502812aa7333L
         h = h xor (h ushr 29)
         return (h and 1023) < 480
+    }
+    /** A steady 0..1 per position (another hash), for the dots' transparency noise. */
+    fun noise(x: Int, y: Int): Float {
+        var h = salt xor (x * 83492791L) xor (y * 2654435761L)
+        h = (h xor (h ushr 31)) * -0x61c8864680b583ebL
+        h = h xor (h ushr 27)
+        return (h and 1023) / 1023f
     }
 }
