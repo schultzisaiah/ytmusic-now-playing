@@ -137,12 +137,14 @@ fun fromPalette(pal: Pal): Scheme {
 
     val (h1, s1) = rgb2hsl(cols[0]).let { it[0] to it[1] }
     val chroma = if (s1 < 0.1f) s1 else s1.coerceIn(0.45f, 0.9f)
-    var h3 = (h1 + 1f / 6) % 1
-    var c3 = chroma
+    // Tertiary: another cover color with a distinct hue you can actually see (chroma, not HSL saturation,
+    // which is high for a near-black navy); otherwise the primary's own hue, quieter. Never a made-up hue.
+    var h3 = h1
+    var c3 = chroma * 0.5f
     for (c in cols.drop(1)) {
         val hsl = rgb2hsl(c)
         val dh = min(abs(hsl[0] - h1), 1 - abs(hsl[0] - h1))
-        if (hsl[1] > 0.15f && dh > 0.07f) { h3 = hsl[0]; c3 = hsl[1].coerceIn(0.4f, 0.85f); break }
+        if (hsl[1] * (1 - abs(2 * hsl[2] - 1)) >= 0.16f && dh > 0.07f) { h3 = hsl[0]; c3 = hsl[1].coerceIn(0.4f, 0.85f); break }
     }
     fun t(h: Float, c: Float, tone: Int) = col(hsl2rgb(h, c, tone / 100f))
     val n = chroma * 0.16f
