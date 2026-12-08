@@ -1,0 +1,14 @@
+[
+    {
+        "merged": "dev.ytmnp.mockplayer-debug-3:/drawable_thumb_up.xml.flat",
+        "source": "dev.ytmnp.mockplayer-main-5:/drawable/thumb_up.xml"
+    },
+    {
+        "merged": "dev.ytmnp.mockplayer-debug-3:/drawable_thumb_down.xml.flat",
+        "source": "dev.ytmnp.mockplayer-main-5:/drawable/thumb_down.xml"
+    },
+    {
+        "merged": "dev.ytmnp.mockplayer-debug-3:/drawable_banner.xml.flat",
+        "source": "dev.ytmnp.mockplayer-main-5:/drawable/banner.xml"
+    }
+]

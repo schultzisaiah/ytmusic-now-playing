@@ -1,0 +1,228 @@
+1<?xml version="1.0" encoding="utf-8"?>
+2<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+3    package="dev.ytmnp.tv"
+4    android:versionCode="1"
+5    android:versionName="0.1.0" >
+6
+7    <uses-sdk
+7-->INJECTED
+8        android:minSdkVersion="31"
+8-->INJECTED
+9        android:targetSdkVersion="36" />
+9-->INJECTED
+10
+11    <uses-feature
+11-->/Users/isaiah/GitCode/ytmusic-now-playing/android-tv/app/src/main/AndroidManifest.xml:4:5-87
+12        android:name="android.software.leanback"
+12-->/Users/isaiah/GitCode/ytmusic-now-playing/android-tv/app/src/main/AndroidManifest.xml:4:19-59
+13        android:required="false" />
+13-->/Users/isaiah/GitCode/ytmusic-now-playing/android-tv/app/src/main/AndroidManifest.xml:4:60-84
+14    <uses-feature
+14-->/Users/isaiah/GitCode/ytmusic-now-playing/android-tv/app/src/main/AndroidManifest.xml:5:5-90
+15        android:name="android.hardware.touchscreen"
+15-->/Users/isaiah/GitCode/ytmusic-now-playing/android-tv/app/src/main/AndroidManifest.xml:5:19-62
+16        android:required="false" />
+16-->/Users/isaiah/GitCode/ytmusic-now-playing/android-tv/app/src/main/AndroidManifest.xml:5:63-87
+17
+18    <!-- The visualizer taps the output mix (audio session 0). -->
+19    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+19-->/Users/isaiah/GitCode/ytmusic-now-playing/android-tv/app/src/main/AndroidManifest.xml:8:5-71
+19-->/Users/isaiah/GitCode/ytmusic-now-playing/android-tv/app/src/main/AndroidManifest.xml:8:22-68
+20    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+20-->/Users/isaiah/GitCode/ytmusic-now-playing/android-tv/app/src/main/AndroidManifest.xml:9:5-80
+20-->/Users/isaiah/GitCode/ytmusic-now-playing/android-tv/app/src/main/AndroidManifest.xml:9:22-77
+21
+22    <permission
+22-->[androidx.core:core:1.19.0] /Users/isaiah/.gradle/caches/9.6.0/transforms/069c104762d3170d4cac6ad0f6b12fe9/transformed/core-1.19.0/AndroidManifest.xml:22:5-24:47
+23        android:name="dev.ytmnp.tv.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
+23-->[androidx.core:core:1.19.0] /Users/isaiah/.gradle/caches/9.6.0/transforms/069c104762d3170d4cac6ad0f6b12fe9/transformed/core-1.19.0/AndroidManifest.xml:23:9-81
+24        android:protectionLevel="signature" />
+24-->[androidx.core:core:1.19.0] /Users/isaiah/.gradle/caches/9.6.0/transforms/069c104762d3170d4cac6ad0f6b12fe9/transformed/core-1.19.0/AndroidManifest.xml:24:9-44
+25
+26    <uses-permission android:name="dev.ytmnp.tv.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION" />
+26-->[androidx.core:core:1.19.0] /Users/isaiah/.gradle/caches/9.6.0/transforms/069c104762d3170d4cac6ad0f6b12fe9/transformed/core-1.19.0/AndroidManifest.xml:26:5-97
+26-->[androidx.core:core:1.19.0] /Users/isaiah/.gradle/caches/9.6.0/transforms/069c104762d3170d4cac6ad0f6b12fe9/transformed/core-1.19.0/AndroidManifest.xml:26:22-94
+27
+28    <application
+28-->/Users/isaiah/GitCode/ytmusic-now-playing/android-tv/app/src/main/AndroidManifest.xml:11:5-58:19
+29        android:appComponentFactory="androidx.core.app.CoreComponentFactory"
+29-->[androidx.core:core:1.19.0] /Users/isaiah/.gradle/caches/9.6.0/transforms/069c104762d3170d4cac6ad0f6b12fe9/transformed/core-1.19.0/AndroidManifest.xml:28:18-86
+30        android:banner="@drawable/banner"
+30-->/Users/isaiah/GitCode/ytmusic-now-playing/android-tv/app/src/main/AndroidManifest.xml:13:9-42
+31        android:debuggable="true"
+32        android:extractNativeLibs="false"
+32-->INJECTED
+33        android:icon="@drawable/banner"
+33-->/Users/isaiah/GitCode/ytmusic-now-playing/android-tv/app/src/main/AndroidManifest.xml:14:9-40
+34        android:label="Now Playing"
+34-->/Users/isaiah/GitCode/ytmusic-now-playing/android-tv/app/src/main/AndroidManifest.xml:12:9-36
+35        android:theme="@android:style/Theme.DeviceDefault.NoActionBar" >
+35-->/Users/isaiah/GitCode/ytmusic-now-playing/android-tv/app/src/main/AndroidManifest.xml:15:9-71
+36        <activity
+36-->/Users/isaiah/GitCode/ytmusic-now-playing/android-tv/app/src/main/AndroidManifest.xml:17:9-23:20
+37            android:name="dev.ytmnp.tv.MainActivity"
+37-->/Users/isaiah/GitCode/ytmusic-now-playing/android-tv/app/src/main/AndroidManifest.xml:17:19-47
+38            android:exported="true" >
+38-->/Users/isaiah/GitCode/ytmusic-now-playing/android-tv/app/src/main/AndroidManifest.xml:17:48-71
+39            <intent-filter>
+39-->/Users/isaiah/GitCode/ytmusic-now-playing/android-tv/app/src/main/AndroidManifest.xml:18:13-22:29
+40                <action android:name="android.intent.action.MAIN" />
+40-->/Users/isaiah/GitCode/ytmusic-now-playing/android-tv/app/src/main/AndroidManifest.xml:19:17-69
+40-->/Users/isaiah/GitCode/ytmusic-now-playing/android-tv/app/src/main/AndroidManifest.xml:19:25-66
+41
+42                <category android:name="android.intent.category.LAUNCHER" />
+42-->/Users/isaiah/GitCode/ytmusic-now-playing/android-tv/app/src/main/AndroidManifest.xml:20:17-77
+42-->/Users/isaiah/GitCode/ytmusic-now-playing/android-tv/app/src/main/AndroidManifest.xml:20:27-74
+43                <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
+43-->/Users/isaiah/GitCode/ytmusic-now-playing/android-tv/app/src/main/AndroidManifest.xml:21:17-86
+43-->/Users/isaiah/GitCode/ytmusic-now-playing/android-tv/app/src/main/AndroidManifest.xml:21:27-83
+44            </intent-filter>
+45        </activity>
+46
+47        <!-- Being an enabled notification listener is what lets us read other apps' media sessions. -->
+48        <service
+48-->/Users/isaiah/GitCode/ytmusic-now-playing/android-tv/app/src/main/AndroidManifest.xml:26:9-34:19
+49            android:name="dev.ytmnp.tv.media.NowPlayingListener"
+49-->/Users/isaiah/GitCode/ytmusic-now-playing/android-tv/app/src/main/AndroidManifest.xml:27:13-53
+50            android:exported="true"
+50-->/Users/isaiah/GitCode/ytmusic-now-playing/android-tv/app/src/main/AndroidManifest.xml:28:13-36
+51            android:label="Now Playing"
+51-->/Users/isaiah/GitCode/ytmusic-now-playing/android-tv/app/src/main/AndroidManifest.xml:29:13-40
+52            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE" >
+52-->/Users/isaiah/GitCode/ytmusic-now-playing/android-tv/app/src/main/AndroidManifest.xml:30:13-87
+53            <intent-filter>
+53-->/Users/isaiah/GitCode/ytmusic-now-playing/android-tv/app/src/main/AndroidManifest.xml:31:13-33:29
+54                <action android:name="android.service.notification.NotificationListenerService" />
+54-->/Users/isaiah/GitCode/ytmusic-now-playing/android-tv/app/src/main/AndroidManifest.xml:32:17-99
+54-->/Users/isaiah/GitCode/ytmusic-now-playing/android-tv/app/src/main/AndroidManifest.xml:32:25-96
+55            </intent-filter>
+56        </service>
+57
+58        <!-- Now Playing as an overlay over YouTube (which stops if anything else comes to the front). -->
+59        <service
+59-->/Users/isaiah/GitCode/ytmusic-now-playing/android-tv/app/src/main/AndroidManifest.xml:37:9-46:19
+60            android:name="dev.ytmnp.tv.overlay.NowPlayingOverlayService"
+60-->/Users/isaiah/GitCode/ytmusic-now-playing/android-tv/app/src/main/AndroidManifest.xml:38:13-61
+61            android:exported="true"
+61-->/Users/isaiah/GitCode/ytmusic-now-playing/android-tv/app/src/main/AndroidManifest.xml:39:13-36
+62            android:label="Now Playing"
+62-->/Users/isaiah/GitCode/ytmusic-now-playing/android-tv/app/src/main/AndroidManifest.xml:40:13-40
+63            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE" >
+63-->/Users/isaiah/GitCode/ytmusic-now-playing/android-tv/app/src/main/AndroidManifest.xml:41:13-79
+64            <intent-filter>
+64-->/Users/isaiah/GitCode/ytmusic-now-playing/android-tv/app/src/main/AndroidManifest.xml:42:13-44:29
+65                <action android:name="android.accessibilityservice.AccessibilityService" />
+65-->/Users/isaiah/GitCode/ytmusic-now-playing/android-tv/app/src/main/AndroidManifest.xml:43:17-92
+65-->/Users/isaiah/GitCode/ytmusic-now-playing/android-tv/app/src/main/AndroidManifest.xml:43:25-89
+66            </intent-filter>
+67
+68            <meta-data
+68-->/Users/isaiah/GitCode/ytmusic-now-playing/android-tv/app/src/main/AndroidManifest.xml:45:13-110
+69                android:name="android.accessibilityservice"
+69-->/Users/isaiah/GitCode/ytmusic-now-playing/android-tv/app/src/main/AndroidManifest.xml:45:24-67
+70                android:resource="@xml/overlay_service" />
+70-->/Users/isaiah/GitCode/ytmusic-now-playing/android-tv/app/src/main/AndroidManifest.xml:45:68-107
+71        </service>
+72        <service
+72-->/Users/isaiah/GitCode/ytmusic-now-playing/android-tv/app/src/main/AndroidManifest.xml:48:9-57:19
+73            android:name="dev.ytmnp.tv.NowPlayingDream"
+73-->/Users/isaiah/GitCode/ytmusic-now-playing/android-tv/app/src/main/AndroidManifest.xml:49:13-44
+74            android:exported="true"
+74-->/Users/isaiah/GitCode/ytmusic-now-playing/android-tv/app/src/main/AndroidManifest.xml:50:13-36
+75            android:label="Now Playing"
+75-->/Users/isaiah/GitCode/ytmusic-now-playing/android-tv/app/src/main/AndroidManifest.xml:51:13-40
+76            android:permission="android.permission.BIND_DREAM_SERVICE" >
+76-->/Users/isaiah/GitCode/ytmusic-now-playing/android-tv/app/src/main/AndroidManifest.xml:52:13-71
+77            <intent-filter>
+77-->/Users/isaiah/GitCode/ytmusic-now-playing/android-tv/app/src/main/AndroidManifest.xml:53:13-56:29
+78                <action android:name="android.service.dreams.DreamService" />
+78-->/Users/isaiah/GitCode/ytmusic-now-playing/android-tv/app/src/main/AndroidManifest.xml:54:17-78
+78-->/Users/isaiah/GitCode/ytmusic-now-playing/android-tv/app/src/main/AndroidManifest.xml:54:25-75
+79
+80                <category android:name="android.intent.category.DEFAULT" />
+80-->/Users/isaiah/GitCode/ytmusic-now-playing/android-tv/app/src/main/AndroidManifest.xml:55:17-76
+80-->/Users/isaiah/GitCode/ytmusic-now-playing/android-tv/app/src/main/AndroidManifest.xml:55:27-73
+81            </intent-filter>
+82        </service>
+83
+84        <provider
+84-->[androidx.emoji2:emoji2:1.7.0] /Users/isaiah/.gradle/caches/9.6.0/transforms/f90cd2ddf16566904d053fd88ddf58d0/transformed/emoji2-1.7.0/AndroidManifest.xml:24:9-32:20
+85            android:name="androidx.startup.InitializationProvider"
+85-->[androidx.emoji2:emoji2:1.7.0] /Users/isaiah/.gradle/caches/9.6.0/transforms/f90cd2ddf16566904d053fd88ddf58d0/transformed/emoji2-1.7.0/AndroidManifest.xml:25:13-67
+86            android:authorities="dev.ytmnp.tv.androidx-startup"
+86-->[androidx.emoji2:emoji2:1.7.0] /Users/isaiah/.gradle/caches/9.6.0/transforms/f90cd2ddf16566904d053fd88ddf58d0/transformed/emoji2-1.7.0/AndroidManifest.xml:26:13-68
+87            android:exported="false" >
+87-->[androidx.emoji2:emoji2:1.7.0] /Users/isaiah/.gradle/caches/9.6.0/transforms/f90cd2ddf16566904d053fd88ddf58d0/transformed/emoji2-1.7.0/AndroidManifest.xml:27:13-37
+88            <meta-data
+88-->[androidx.emoji2:emoji2:1.7.0] /Users/isaiah/.gradle/caches/9.6.0/transforms/f90cd2ddf16566904d053fd88ddf58d0/transformed/emoji2-1.7.0/AndroidManifest.xml:29:13-31:52
+89                android:name="androidx.emoji2.text.EmojiCompatInitializer"
+89-->[androidx.emoji2:emoji2:1.7.0] /Users/isaiah/.gradle/caches/9.6.0/transforms/f90cd2ddf16566904d053fd88ddf58d0/transformed/emoji2-1.7.0/AndroidManifest.xml:30:17-75
+90                android:value="androidx.startup" />
+90-->[androidx.emoji2:emoji2:1.7.0] /Users/isaiah/.gradle/caches/9.6.0/transforms/f90cd2ddf16566904d053fd88ddf58d0/transformed/emoji2-1.7.0/AndroidManifest.xml:31:17-49
+91            <meta-data
+91-->[androidx.lifecycle:lifecycle-process:2.10.0] /Users/isaiah/.gradle/caches/9.6.0/transforms/638395a60fec6a658a6bf9667c296f73/transformed/lifecycle-process-2.10.0/AndroidManifest.xml:29:13-31:52
+92                android:name="androidx.lifecycle.ProcessLifecycleInitializer"
+92-->[androidx.lifecycle:lifecycle-process:2.10.0] /Users/isaiah/.gradle/caches/9.6.0/transforms/638395a60fec6a658a6bf9667c296f73/transformed/lifecycle-process-2.10.0/AndroidManifest.xml:30:17-78
+93                android:value="androidx.startup" />
+93-->[androidx.lifecycle:lifecycle-process:2.10.0] /Users/isaiah/.gradle/caches/9.6.0/transforms/638395a60fec6a658a6bf9667c296f73/transformed/lifecycle-process-2.10.0/AndroidManifest.xml:31:17-49
+94            <meta-data
+94-->[androidx.profileinstaller:profileinstaller:1.4.0] /Users/isaiah/.gradle/caches/9.6.0/transforms/e9f4204b0094d1e1cf41992a91a724bd/transformed/profileinstaller-1.4.0/AndroidManifest.xml:29:13-31:52
+95                android:name="androidx.profileinstaller.ProfileInstallerInitializer"
+95-->[androidx.profileinstaller:profileinstaller:1.4.0] /Users/isaiah/.gradle/caches/9.6.0/transforms/e9f4204b0094d1e1cf41992a91a724bd/transformed/profileinstaller-1.4.0/AndroidManifest.xml:30:17-85
+96                android:value="androidx.startup" />
+96-->[androidx.profileinstaller:profileinstaller:1.4.0] /Users/isaiah/.gradle/caches/9.6.0/transforms/e9f4204b0094d1e1cf41992a91a724bd/transformed/profileinstaller-1.4.0/AndroidManifest.xml:31:17-49
+97        </provider>
+98
+99        <uses-library
+99-->[androidx.window:window:1.5.0] /Users/isaiah/.gradle/caches/9.6.0/transforms/becd1ea5ad345c1f72f25362a74f2439/transformed/window-1.5.0/AndroidManifest.xml:23:9-25:40
+100            android:name="androidx.window.extensions"
+100-->[androidx.window:window:1.5.0] /Users/isaiah/.gradle/caches/9.6.0/transforms/becd1ea5ad345c1f72f25362a74f2439/transformed/window-1.5.0/AndroidManifest.xml:24:13-54
+101            android:required="false" />
+101-->[androidx.window:window:1.5.0] /Users/isaiah/.gradle/caches/9.6.0/transforms/becd1ea5ad345c1f72f25362a74f2439/transformed/window-1.5.0/AndroidManifest.xml:25:13-37
+102        <uses-library
+102-->[androidx.window:window:1.5.0] /Users/isaiah/.gradle/caches/9.6.0/transforms/becd1ea5ad345c1f72f25362a74f2439/transformed/window-1.5.0/AndroidManifest.xml:26:9-28:40
+103            android:name="androidx.window.sidecar"
+103-->[androidx.window:window:1.5.0] /Users/isaiah/.gradle/caches/9.6.0/transforms/becd1ea5ad345c1f72f25362a74f2439/transformed/window-1.5.0/AndroidManifest.xml:27:13-51
+104            android:required="false" />
+104-->[androidx.window:window:1.5.0] /Users/isaiah/.gradle/caches/9.6.0/transforms/becd1ea5ad345c1f72f25362a74f2439/transformed/window-1.5.0/AndroidManifest.xml:28:13-37
+105
+106        <receiver
+106-->[androidx.profileinstaller:profileinstaller:1.4.0] /Users/isaiah/.gradle/caches/9.6.0/transforms/e9f4204b0094d1e1cf41992a91a724bd/transformed/profileinstaller-1.4.0/AndroidManifest.xml:34:9-52:20
+107            android:name="androidx.profileinstaller.ProfileInstallReceiver"
+107-->[androidx.profileinstaller:profileinstaller:1.4.0] /Users/isaiah/.gradle/caches/9.6.0/transforms/e9f4204b0094d1e1cf41992a91a724bd/transformed/profileinstaller-1.4.0/AndroidManifest.xml:35:13-76
+108            android:directBootAware="false"
+108-->[androidx.profileinstaller:profileinstaller:1.4.0] /Users/isaiah/.gradle/caches/9.6.0/transforms/e9f4204b0094d1e1cf41992a91a724bd/transformed/profileinstaller-1.4.0/AndroidManifest.xml:36:13-44
+109            android:enabled="true"
+109-->[androidx.profileinstaller:profileinstaller:1.4.0] /Users/isaiah/.gradle/caches/9.6.0/transforms/e9f4204b0094d1e1cf41992a91a724bd/transformed/profileinstaller-1.4.0/AndroidManifest.xml:37:13-35
+110            android:exported="true"
+110-->[androidx.profileinstaller:profileinstaller:1.4.0] /Users/isaiah/.gradle/caches/9.6.0/transforms/e9f4204b0094d1e1cf41992a91a724bd/transformed/profileinstaller-1.4.0/AndroidManifest.xml:38:13-36
+111            android:permission="android.permission.DUMP" >
+111-->[androidx.profileinstaller:profileinstaller:1.4.0] /Users/isaiah/.gradle/caches/9.6.0/transforms/e9f4204b0094d1e1cf41992a91a724bd/transformed/profileinstaller-1.4.0/AndroidManifest.xml:39:13-57
+112            <intent-filter>
+112-->[androidx.profileinstaller:profileinstaller:1.4.0] /Users/isaiah/.gradle/caches/9.6.0/transforms/e9f4204b0094d1e1cf41992a91a724bd/transformed/profileinstaller-1.4.0/AndroidManifest.xml:40:13-42:29
+113                <action android:name="androidx.profileinstaller.action.INSTALL_PROFILE" />
+113-->[androidx.profileinstaller:profileinstaller:1.4.0] /Users/isaiah/.gradle/caches/9.6.0/transforms/e9f4204b0094d1e1cf41992a91a724bd/transformed/profileinstaller-1.4.0/AndroidManifest.xml:41:17-91
+113-->[androidx.profileinstaller:profileinstaller:1.4.0] /Users/isaiah/.gradle/caches/9.6.0/transforms/e9f4204b0094d1e1cf41992a91a724bd/transformed/profileinstaller-1.4.0/AndroidManifest.xml:41:25-88
+114            </intent-filter>
+115            <intent-filter>
+115-->[androidx.profileinstaller:profileinstaller:1.4.0] /Users/isaiah/.gradle/caches/9.6.0/transforms/e9f4204b0094d1e1cf41992a91a724bd/transformed/profileinstaller-1.4.0/AndroidManifest.xml:43:13-45:29
+116                <action android:name="androidx.profileinstaller.action.SKIP_FILE" />
+116-->[androidx.profileinstaller:profileinstaller:1.4.0] /Users/isaiah/.gradle/caches/9.6.0/transforms/e9f4204b0094d1e1cf41992a91a724bd/transformed/profileinstaller-1.4.0/AndroidManifest.xml:44:17-85
+116-->[androidx.profileinstaller:profileinstaller:1.4.0] /Users/isaiah/.gradle/caches/9.6.0/transforms/e9f4204b0094d1e1cf41992a91a724bd/transformed/profileinstaller-1.4.0/AndroidManifest.xml:44:25-82
+117            </intent-filter>
+118            <intent-filter>
+118-->[androidx.profileinstaller:profileinstaller:1.4.0] /Users/isaiah/.gradle/caches/9.6.0/transforms/e9f4204b0094d1e1cf41992a91a724bd/transformed/profileinstaller-1.4.0/AndroidManifest.xml:46:13-48:29
+119                <action android:name="androidx.profileinstaller.action.SAVE_PROFILE" />
+119-->[androidx.profileinstaller:profileinstaller:1.4.0] /Users/isaiah/.gradle/caches/9.6.0/transforms/e9f4204b0094d1e1cf41992a91a724bd/transformed/profileinstaller-1.4.0/AndroidManifest.xml:47:17-88
+119-->[androidx.profileinstaller:profileinstaller:1.4.0] /Users/isaiah/.gradle/caches/9.6.0/transforms/e9f4204b0094d1e1cf41992a91a724bd/transformed/profileinstaller-1.4.0/AndroidManifest.xml:47:25-85
+120            </intent-filter>
+121            <intent-filter>
+121-->[androidx.profileinstaller:profileinstaller:1.4.0] /Users/isaiah/.gradle/caches/9.6.0/transforms/e9f4204b0094d1e1cf41992a91a724bd/transformed/profileinstaller-1.4.0/AndroidManifest.xml:49:13-51:29
+122                <action android:name="androidx.profileinstaller.action.BENCHMARK_OPERATION" />
+122-->[androidx.profileinstaller:profileinstaller:1.4.0] /Users/isaiah/.gradle/caches/9.6.0/transforms/e9f4204b0094d1e1cf41992a91a724bd/transformed/profileinstaller-1.4.0/AndroidManifest.xml:50:17-95
+122-->[androidx.profileinstaller:profileinstaller:1.4.0] /Users/isaiah/.gradle/caches/9.6.0/transforms/e9f4204b0094d1e1cf41992a91a724bd/transformed/profileinstaller-1.4.0/AndroidManifest.xml:50:25-92
+123            </intent-filter>
+124        </receiver>
+125    </application>
+126
+127</manifest>
