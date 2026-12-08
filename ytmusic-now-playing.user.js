@@ -7,7 +7,7 @@
 // @downloadURL  https://raw.githubusercontent.com/schultzisaiah/ytmusic-now-playing/main/ytmusic-now-playing.user.js
 // @updateURL    https://raw.githubusercontent.com/schultzisaiah/ytmusic-now-playing/main/ytmusic-now-playing.user.js
 // @license      MIT
-// @version      3.10.1
+// @version      3.11.0
 // @description  A full-screen, album-art-driven "now playing" screen for YouTube Music (and music on YouTube) in a Material 3 Expressive style: dynamic color from the cover, shape-morphing controls, wavy progress, spectrum analyzer and up-next queue. Press \ or click the monitor icon in the player bar.
 // @match        https://music.youtube.com/*
 // @match        https://www.youtube.com/*
@@ -123,11 +123,11 @@
 
   /* ------------------------------------------------------------ styles */
   const ROLES = ['p', 'on-p', 'pc', 'on-pc', 'sc', 'on-sc', 't', 'tc', 'on-tc', 's', 's1', 's2', 's3', 'on-s', 'on-sv', 'out', 'inv', 'on-inv'];
-  const ROLE_INIT = {
-    p: '#d0bcff', 'on-p': '#381e72', pc: '#4f378b', 'on-pc': '#eaddff', sc: '#4a4458', 'on-sc': '#e8def8',
-    t: '#efb8c8', tc: '#633b48', 'on-tc': '#ffd8e4', s: '#141218', s1: '#211f26', s2: '#2b2930', s3: '#36343b',
-    'on-s': '#e6e0e9', 'on-sv': '#cac4d0', out: '#938f99', inv: '#e6e0e9', 'on-inv': '#322f35',
-  };
+  // Before a cover's colors are known: the flat grey the TV app starts from (Scheme.Default, the scheme of a
+  // plain grey cover), so nothing flashes a stray accent color.
+  const NEUTRAL_PAL = { accents: [], dominant: [[120, 120, 120]] };
+  const NEUTRAL = scheme(NEUTRAL_PAL.dominant);
+  const ROLE_INIT = Object.fromEntries(ROLES.map((r) => [r, '#' + NEUTRAL[r].map((x) => Math.round(x).toString(16).padStart(2, '0')).join('')]));
   const PROPS = ROLES.map((r) => `@property --${r}{syntax:'<color>';inherits:true;initial-value:${ROLE_INIT[r]}}`).join('\n');
   const COLOR_TRANSITIONS = ROLES.map((r) => `--${r} 1.4s ease`).join(',');
   const SPRING = 'linear(0,0.009,0.035 2.1%,0.141 4.4%,0.723 12.9%,0.938 16.7%,1.017 19.4%,1.067,1.099 24.3%,1.108 26%,1.104,1.086 30.3%,1.004 38.7%,0.987 42.1%,0.983 45%,0.989 50.8%,1.001 61.8%,1.004 69.2%,1)';
@@ -490,14 +490,14 @@ ${PROPS}
 `;
 
   /* ------------------------------------------------------------ state */
-  const DEFAULT_VIZ = [[208, 188, 255], [222, 186, 230], [239, 184, 200], [222, 186, 230], [234, 221, 255]];
+  const DEFAULT_VIZ = vizStops([], NEUTRAL);
   const S = {
     open: false, built: false, raf: 0, timers: [], idleT: 0, lock: null,
     ctx: null, analyser: null, freq: null, hookedVideo: null, wantAudio: false, audioFailed: false,
     trackKey: '', artUrl: '', palUrl: '', qsig: '', paused: null, lastSec: -1,
     bandsN: 0, bands: null, levels: null, peaks: null, hold: null, vel: null, bass: 0, dpr: 1,
     pal: DEFAULT_VIZ.map((c) => c.slice()), palTarget: DEFAULT_VIZ.map((c) => c.slice()),
-    prog: { p: [208, 188, 255], track: [54, 52, 59] },
+    prog: { p: NEUTRAL.p, track: NEUTRAL.s3 },
     shapeRot: 0, waveAmp: 0, wavePhase: 0, cookieAmp: 0.032, shapeFrom: null, shapeT0: 0, shapeStatic: '',
     qBrowsing: false, qProg: 0, hsig: '', burstT0: -1e9, burstRot: 0, lastC: 0, lastD: 0, nextHook: 0, hooking: false, textT: 0,
     ytLast: null, ytInfo: null, ytHist: [], ytNext: null, ytWaitId: '', ytWaitT: 0, adTimes: null,
@@ -639,11 +639,33 @@ ${PROPS}
     }));
   }
 
+  // Like the TV app, the screen opens already in the cover's colors instead of fading over from the last ones:
+  // the palette is usually computed ahead (warmColors), otherwise this waits for it, up to a second, and then
+  // opens in neutral grey.
   function open(opts) {
     loadFont();
     build();
-    if (S.open) return;
+    if (S.open || S.opening) return;
+    const t = readTrack(), small = t && t.art ? smallArt(t.art) : '';
+    if (small && !palCache.has(small)) {
+      S.opening = true;
+      new Image().src = hiRes(t.art);
+      const go = () => { if (S.opening) { S.opening = false; show(opts, small); } };
+      warmPalette(small).then(go, go);
+      setTimeout(go, 1000);
+      return;
+    }
+    show(opts, small);
+  }
+  function show(opts, small) {
     S.open = true;
+    // colors in place at once (no 1.4 s fade from the old ones), then the screen fades in
+    S.palUrl = small;
+    E.root.style.transition = 'none';
+    applyScheme((small && palCache.get(small)) || NEUTRAL_PAL);
+    S.pal = S.palTarget.map((c) => c.slice());
+    void getComputedStyle(E.root).getPropertyValue('--p');
+    E.root.style.transition = '';
     S.autoOpenedAt = opts && opts.auto ? Date.now() : 0;
     S.autoReason = opts && opts.auto;
     S.wantAudio = true;
@@ -668,6 +690,7 @@ ${PROPS}
   }
 
   function close() {
+    S.opening = false;
     if (!S.open) return;
     S.open = false;
     hideTip();
@@ -1082,18 +1105,32 @@ ${PROPS}
     if (!big || S.prefetched === big) return;
     S.prefetched = big;
     new Image().src = big;
-    if (small && !palCache.has(small)) getBitmap(small).then((bmp) => palCache.set(small, paletteFrom(bmp))).catch(() => {});
+    if (small) warmPalette(small).catch(() => {});
   }
+  // A cover's palette, computed once (concurrent asks share the download).
+  const palPending = new Map();
+  function warmPalette(url) {
+    if (palCache.has(url)) return Promise.resolve(palCache.get(url));
+    if (!palPending.has(url)) {
+      palPending.set(url, getBitmap(url).then((bmp) => { const p = paletteFrom(bmp); palCache.set(url, p); return p; })
+        .finally(() => palPending.delete(url)));
+    }
+    return palPending.get(url);
+  }
+  // While the screen is closed, keep the playing song's colors ready (from the small cover only), so opening,
+  // by hand or automatically, starts in them.
+  function warmColors() {
+    if (S.open || S.opening || document.hidden) return;
+    const t = readTrack(), small = t && t.art ? smallArt(t.art) : '';
+    if (small && !palCache.has(small)) warmPalette(small).catch(() => {});
+  }
+  setInterval(warmColors, 3000);
 
   function extractPalette(url) {
     if (!url) return;
     S.palUrl = url;
     if (palCache.has(url)) { applyScheme(palCache.get(url)); return; }
-    getBitmap(url).then((bmp) => {
-      const p = paletteFrom(bmp);
-      palCache.set(url, p);
-      if (S.palUrl === url) applyScheme(p);
-    }).catch(() => { /* keep previous colors */ });
+    warmPalette(url).then((p) => { if (S.palUrl === url) applyScheme(p); }).catch(() => { /* keep previous colors */ });
   }
 
   function rgb2hsl(r, g, b) {
