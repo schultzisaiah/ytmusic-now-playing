@@ -52,7 +52,9 @@ class Spectrum {
             try { v.captureSize = Visualizer.getCaptureSizeRange()[1] } catch (e: IllegalStateException) {
                 Log.i("YTMNP", "spectrum: output mix already tapped elsewhere; capture size stays ${v.captureSize}")
             }
-            v.scalingMode = Visualizer.SCALING_MODE_NORMALIZED
+            // As played, not normalized: normalized capture rescales the signal to full range
+            // (like automatic gain), so quiet passages showed as loud bars that never dropped.
+            v.scalingMode = Visualizer.SCALING_MODE_AS_PLAYED
             v.enabled = true
             viz = v
             fft = ByteArray(v.captureSize)

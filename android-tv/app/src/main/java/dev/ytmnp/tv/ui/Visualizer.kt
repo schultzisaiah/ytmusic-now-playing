@@ -68,8 +68,16 @@ fun BarsVisualizer(spectrum: Spectrum, stops: List<Color>, tick: State<Long>, mo
         // One shader for every bar and dot: the five-hue sweep (left to right) masked by the
         // vertical fade (CSS mask: opaque up to 35% from the bottom, transparent at the top).
         // A shader per bar made the render thread rebuild 244 gradients every frame.
-        val hues = android.graphics.LinearGradient(0f, 0f, size.width, 0f,
-            IntArray(5) { k -> Color(pal[k][0], pal[k][1], pal[k][2], 0.92f).toArgb() }, floatArrayOf(0f, 0.25f, 0.5f, 0.75f, 1f),
+        // Solid bands of each cover color with short blends between them: a full-width
+        // gradient passed through colors that aren't in the cover (red → blue via purple).
+        val bandColors = ArrayList<Int>(); val bandPos = ArrayList<Float>()
+        for (k in 0 until 5) {
+            val c = Color(pal[k][0], pal[k][1], pal[k][2], 0.92f).toArgb()
+            val start = k / 5f; val end = (k + 1) / 5f
+            bandColors += c; bandPos += if (k == 0) 0f else start + 0.025f
+            bandColors += c; bandPos += if (k == 4) 1f else end - 0.025f
+        }
+        val hues = android.graphics.LinearGradient(0f, 0f, size.width, 0f, bandColors.toIntArray(), bandPos.toFloatArray(),
             android.graphics.Shader.TileMode.CLAMP)
         val fade = android.graphics.LinearGradient(0f, 0f, 0f, size.height * 0.65f,
             Color.Transparent.toArgb(), Color.Black.toArgb(), android.graphics.Shader.TileMode.CLAMP)

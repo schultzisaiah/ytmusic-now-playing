@@ -122,6 +122,8 @@ class NowPlayingOverlayService : AccessibilityService() {
             if (window != null) {
                 nothingSince = if (np == null) (if (nothingSince == 0L) now else nothingSince) else 0L
                 if (nothingSince != 0L && now - nothingSince > 10_000) hide()
+                // Playback moved on to a video (no album): get out of the way so it can be watched.
+                else if (np != null && np.track.album.isBlank()) { Log.i(TAG, "overlay: not a music track, closing"); hide() }
             }
             main.postDelayed(this, 1000)
         }
