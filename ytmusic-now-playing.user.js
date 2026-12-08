@@ -901,10 +901,15 @@ ${PROPS}
     const title = (md && md.title) || txt(pb, '.title');
     const artist = (md && md.artist) || parts[0] || '';
     const album = (md && md.album) || parts.find((p, i) => i > 0 && p !== year) || '';
+    // The cover from the same place as the title: the player bar's image is swapped a moment after the title
+    // changes, which used to start each song change with the old cover. (Video thumbnails, on i.ytimg.com,
+    // still come from the player bar as before.)
     let art = '';
+    const mdArt = md && md.artwork && md.artwork.length ? md.artwork[md.artwork.length - 1].src : '';
     const img = pb && pb.querySelector('img.image');
-    if (img && img.src && !img.src.startsWith('data:')) art = img.src;
-    if (!art && md && md.artwork && md.artwork.length) art = md.artwork[md.artwork.length - 1].src;
+    if (/googleusercontent\.com/.test(mdArt)) art = mdArt;
+    else if (img && img.src && !img.src.startsWith('data:')) art = img.src;
+    else art = mdArt;
     return { title, artist, album, year, art };
   }
 
@@ -986,6 +991,14 @@ ${PROPS}
     if (!t) return; // youtube.com: a new video's details are still on their way
     const key = t.title + '|' + t.artist + '|' + t.art;
     if (!force && key === S.trackKey) return;
+    // A new title with the old cover: the cover usually follows within a moment, so wait for it (up to 0.6 s)
+    // and change once. If it doesn't come, it's the same album.
+    if (!force && S.shownT && t.title !== S.shownT.title && t.art === S.shownT.art) {
+      if (!S.settleT0) S.settleT0 = performance.now();
+      if (performance.now() - S.settleT0 < 600) return;
+    }
+    S.settleT0 = 0;
+    S.shownT = t;
     const changed = S.trackKey && key !== S.trackKey;
     S.trackKey = key;
     clearTimeout(S.textT);
@@ -1058,6 +1071,16 @@ ${PROPS}
       }));
     }
     return fetch(url, { mode: 'cors' }).then((r) => r.blob()).then((b) => createImageBitmap(b));
+  }
+
+  // The next song's cover and colours, fetched ahead (from its queue thumbnail, the same image), so a song
+  // change between albums doesn't wait for two downloads before it can start.
+  function prefetchArt(u) {
+    const big = hiRes(u), small = smallArt(u);
+    if (!big || S.prefetched === big) return;
+    S.prefetched = big;
+    new Image().src = big;
+    if (small && !palCache.has(small)) getBitmap(small).then((bmp) => palCache.set(small, paletteFrom(bmp))).catch(() => {});
   }
 
   function extractPalette(url) {
@@ -1337,6 +1360,7 @@ ${PROPS}
     const snap = flipSnap();
     const histChanged = renderHistory(force);
     const q = readQueue();
+    if (q[0] && q[0].img) prefetchArt(q[0].img);
     const sig = ap + '|' + q.map((x) => x.title + '\u0001' + x.by + '\u0001' + x.img + '\u0001' + x.auto).join('\u0002');
     if (!force && sig === S.qsig) { if (histChanged) settleQueue(before, scrolled, snap); return; }
     S.qsig = sig;
