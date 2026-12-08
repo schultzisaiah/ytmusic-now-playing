@@ -6,6 +6,8 @@ import android.graphics.BitmapFactory
 import android.util.Log
 import android.util.LruCache
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
@@ -26,7 +28,7 @@ import kotlin.math.abs
  *
  * Privacy: each new track's artist and album/title are sent to Apple's search API.
  * Results (including "no match") are cached in memory and on disk, so a track is
- * looked up once.
+ * looked up once. The matched album's Apple ID is kept with the cover (for [SongLink]).
  */
 object ArtLookup {
     private const val TAG = "YTMNP"
@@ -44,7 +46,22 @@ object ArtLookup {
     private const val LEAD = 0.07f
 
     private fun key(artist: String, album: String, title: String) = "${norm(artist)}|${norm(album).ifEmpty { norm(title) }}"
-    private fun file(ctx: Context, key: String) = File(File(ctx.cacheDir, "art-v2").apply { mkdirs() }, key.hashCode().toUInt().toString(16) + ".jpg")
+    private fun file(ctx: Context, key: String): File {
+        // v3 keeps the album's Apple ID next to each cover; drop the old cache once.
+        if (!cleaned) { cleaned = true; File(ctx.cacheDir, "art-v2").deleteRecursively() }
+        return File(File(ctx.cacheDir, "art-v3").apply { mkdirs() }, key.hashCode().toUInt().toString(16) + ".jpg")
+    }
+    @Volatile private var cleaned = false
+    /** One lookup at a time, so the cover and the share code asking for the same album search once. */
+    private val lock = Mutex()
+
+    /** Apple's ID for the album whose cover was accepted for this track (null: no confident match). */
+    suspend fun collectionId(ctx: Context, artist: String, album: String, title: String, shared: Bitmap?): Long? {
+        find(ctx, artist, album, title, shared) ?: return null
+        return withContext(Dispatchers.IO) {
+            File(file(ctx, key(artist, album, title)).path + ".id").takeIf { it.exists() }?.readText()?.trim()?.toLongOrNull()
+        }
+    }
 
     /** The full cover if it's already cached (memory or disk), without touching the network. */
     suspend fun peek(ctx: Context, artist: String, album: String, title: String): Bitmap? = withContext(Dispatchers.IO) {
@@ -55,7 +72,7 @@ object ArtLookup {
         BitmapFactory.decodeFile(file.path)?.also { memory.put(key, Result(it)) }
     }
 
-    suspend fun find(ctx: Context, artist: String, album: String, title: String, shared: Bitmap?): Bitmap? = withContext(Dispatchers.IO) {
+    suspend fun find(ctx: Context, artist: String, album: String, title: String, shared: Bitmap?): Bitmap? = lock.withLock { withContext(Dispatchers.IO) {
         val key = key(artist, album, title)
         memory.get(key)?.let { return@withContext it.bitmap }
         val file = file(ctx, key)
@@ -65,20 +82,24 @@ object ArtLookup {
             memory.put(key, Result(null)); return@withContext null
         }
 
-        val found = runCatching { search(artist, album, title, shared) }
+        val result = runCatching { search(artist, album, title, shared) }
             .onFailure { Log.w(TAG, "art lookup failed: ${it.message}") }.getOrNull()
+        val found = result?.first
         if (found != null) {
             runCatching { file.outputStream().use { found.compress(Bitmap.CompressFormat.JPEG, 92, it) } }
+            result.second.takeIf { it > 0 }?.let { id -> runCatching { File(file.path + ".id").writeText(id.toString()) } }
         } else if (shared != null) {
             // Only remember a miss when we could actually compare (a network error isn't a miss).
             runCatching { miss.writeText("") }
         }
         memory.put(key, Result(found))
         found
-    }
+    } }
 
-    private fun search(artist: String, album: String, title: String, shared: Bitmap?): Bitmap? {
+    /** The full cover and its album's Apple ID, or null. */
+    private fun search(artist: String, album: String, title: String, shared: Bitmap?): Pair<Bitmap, Long>? {
         val candidates = LinkedHashMap<String, String>() // artwork URL (100px) → album name
+        val ids = HashMap<String, Long>()                // artwork URL → collectionId
         fun query(term: String, entity: String) {
             val url = "https://itunes.apple.com/search?media=music&entity=$entity&limit=10&term=" + URLEncoder.encode(term, "UTF-8")
             val json = JSONObject(get(url).toString(Charsets.UTF_8))
@@ -88,6 +109,7 @@ object ArtLookup {
                 val art = r.optString("artworkUrl100").ifEmpty { continue }
                 if (!sameArtist(artist, r.optString("artistName"))) continue
                 candidates.putIfAbsent(art, r.optString("collectionName"))
+                ids.putIfAbsent(art, r.optLong("collectionId"))
             }
         }
         if (album.isNotBlank()) query("$artist ${clean(album)}", "album")
@@ -117,7 +139,8 @@ object ArtLookup {
         Log.i(TAG, "art: using \"${first.second}\"")
         val big = best.replace("100x100bb", "1000x1000bb")
         val bytes = get(big)
-        return BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+        val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return null
+        return bmp to (ids[best] ?: 0L)
     }
 
     /**
@@ -138,14 +161,14 @@ object ArtLookup {
         return sum / (w * h * 3 * 255f)
     }
 
-    private fun get(url: String): ByteArray {
+    internal fun get(url: String): ByteArray {
         val c = URL(url).openConnection() as HttpURLConnection
         c.connectTimeout = 4000; c.readTimeout = 6000
         return try { c.inputStream.use { it.readBytes() } } finally { c.disconnect() }
     }
 
     /** "Elvis' Christmas Album (Remastered)" → "elvis christmas album". */
-    private fun norm(s: String) = clean(s).lowercase().replace(Regex("[^\\p{L}\\p{N} ]"), " ").replace(Regex("\\s+"), " ").trim()
+    internal fun norm(s: String) = clean(s).lowercase().replace(Regex("[^\\p{L}\\p{N} ]"), " ").replace(Regex("\\s+"), " ").trim()
     private fun clean(s: String) = s.replace(Regex("\\s*[(\\[][^)\\]]*[)\\]]"), "").replace(Regex("\\s+-\\s+(Single|EP)$", RegexOption.IGNORE_CASE), "").trim()
     private fun sameAlbum(a: String, b: String): Boolean {
         val x = norm(a); val y = norm(b)

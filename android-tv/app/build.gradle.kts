@@ -44,4 +44,5 @@ dependencies {
     implementation("androidx.activity:activity-compose:1.12.0")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.10.0")
     implementation("androidx.graphics:graphics-shapes:1.0.1")
+    implementation("com.google.zxing:core:3.5.3") // QR encoding for the share code
 }

@@ -108,6 +108,10 @@ fun NowPlayingScreen(np: NowPlaying?, v: Visuals, idle: Boolean, press: Press?, 
 
         // .np-queue, and .np-with-queue .np-stage { padding-right: calc(var(--qw) + 4vw) } (.8s spring-soft)
         val parts = QueueParts.of(np)
+
+        // TV only: a QR code for the song, top-right (that corner belongs to the queue when there is one).
+        if (parts == null) ShareCode(np, c, idle, tick, Modifier.align(Alignment.TopEnd)
+            .padding(horizontal = 32.px, vertical = 26.px).graphicsLayer { burnIn(tick) })
         val qw = queueWidth()
         val stageEndTarget = if (parts != null) qw + vw * QUEUE_GAP_VW else vw * 5
         val stageEnd by animateDpAsState(stageEndTarget, tween(800, easing = Ease.SpringSoft), label = "stageEnd")
