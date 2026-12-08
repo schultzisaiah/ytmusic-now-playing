@@ -73,7 +73,7 @@ val Number.pxSp: TextUnit get() = (toFloat() * 0.5f).sp
  * settled layers cost nothing.
  */
 fun androidx.compose.ui.graphics.GraphicsLayerScope.cssBlur(sigma: Dp, amount: Float) {
-    val s = sigma.toPx() * amount.coerceIn(0f, 1f)
+    val s = if (Perf.on(Perf.BLUR)) sigma.toPx() * amount.coerceIn(0f, 1f) else 0f
     renderEffect = if (s < 0.6f) null else {
         val r = (s - 0.5f) / 0.57735f
         androidx.compose.ui.graphics.BlurEffect(r, r, androidx.compose.ui.graphics.TileMode.Decal)

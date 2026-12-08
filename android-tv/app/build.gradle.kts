@@ -15,6 +15,18 @@ android {
         versionName = "0.1.0"
     }
     buildFeatures { compose = true }
+    buildTypes {
+        // Debug builds are debuggable, so ART mostly interprets them. Compose is far too
+        // slow that way on a TV CPU (the Streamer spent 87% of its time in the interpreter).
+        // Always measure and use release builds on real hardware.
+        release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            // Sideloaded personal builds: sign with the local debug key so they install over each other.
+            signingConfig = signingConfigs.getByName("debug")
+        }
+    }
 }
 
 // Google Sans Flex (variable, with ROND), converted locally; the app falls back

@@ -25,9 +25,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import android.graphics.Bitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import dev.ytmnp.tv.media.Spectrum
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeoutOrNull
+import dev.ytmnp.tv.media.ArtLookup
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.ytmnp.tv.media.NowPlayingRepo
 import kotlinx.coroutines.Dispatchers
@@ -40,17 +43,22 @@ fun NowPlayingHost(idle: Boolean, press: Press?, onOpenSettings: (() -> Unit)?) 
     val np by NowPlayingRepo.state.collectAsStateWithLifecycle()
     val access by NowPlayingRepo.access.collectAsStateWithLifecycle()
     val art = np?.track?.art
-    // Keyed on the song, not the bitmap: players re-send metadata (new Bitmap objects) often.
-    val visuals by produceState(Visuals(Scheme.Default, null, null, 0), np?.track?.id, art != null) {
+    val track = np?.track
+    // Keyed on the art's fingerprint, not the song: YouTube sends the new title first and
+    // the new art a moment later (keying on the song left the cover one track behind).
+    val visualsCache = remember { VisualsCache() }
+    val visuals by produceState(Visuals(Scheme.Default, null, null, 0), np?.track?.artSig, np?.track?.album) {
+        // Let YouTube's song change settle: it sends the new title first and the new art
+        // ~0.2 s later. A new key restarts this, so it acts as a debounce.
+        delay(300)
         value = withContext(Dispatchers.Default) {
-            if (art == null) Visuals(Scheme.Default, null, null, 0)
+            if (art == null || track == null) Visuals(Scheme.Default, null, null, 0)
             else {
-                val backdrop = blurredBackdrop(art)
-                // Same album → same cover → no background sweep or cover pop.
-                val key = IntArray(backdrop.width * backdrop.height).also { backdrop.readPixels(it) }.contentHashCode()
-                val prev = value
-                if (key == prev.artKey && prev.backdrop != null) Visuals(prev.scheme, art.asImageBitmap(), prev.backdrop, key)
-                else Visuals(Scheme.fromBitmap(art), art.asImageBitmap(), backdrop, key)
+                // YouTube shares only a cropped 16:9 thumbnail; prefer the full square cover
+                // (see ArtLookup). Like the web version waiting up to 600 ms for a new cover,
+                // the cover and colors switch when it arrives; give up after 2.5 s.
+                val full = withTimeoutOrNull(2500) { ArtLookup.find(ctx, track.artist, track.album, track.title, art) }
+                visualsCache.get(full ?: art, value)
             }
         }
     }
@@ -61,6 +69,27 @@ fun NowPlayingHost(idle: Boolean, press: Press?, onOpenSettings: (() -> Unit)?) 
         while (!spectrum.running) { spectrum.start(ctx); delay(2000) }
     }
     if (!access) AccessPrompt(onOpenSettings) else NowPlayingScreen(np, visuals, idle, press, spectrum)
+}
+
+/**
+ * Finished visuals per cover bitmap (colors, the cover as an ImageBitmap, the backdrop).
+ * A replayed song (or the next track of the same album) reuses the exact same objects,
+ * so nothing downstream sees a "new" cover: no crossfade, sweep or color shift.
+ */
+private class VisualsCache {
+    private val map = object : LinkedHashMap<Bitmap, Visuals>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Bitmap, Visuals>?) = size > 24
+    }
+
+    @Synchronized
+    fun get(art: Bitmap, current: Visuals): Visuals = map.getOrPut(art) {
+        val scheme = Scheme.fromBitmap(art)
+        val backdrop = blurredBackdrop(art, scheme.s)
+        // Same image as what's showing (YouTube re-sends art as new Bitmap objects) → reuse it.
+        val key = IntArray(backdrop.width * backdrop.height).also { backdrop.readPixels(it) }.contentHashCode()
+        if (key == current.artKey && current.backdrop != null) current
+        else Visuals(scheme, art.asImageBitmap(), backdrop, key)
+    }
 }
 
 @Composable

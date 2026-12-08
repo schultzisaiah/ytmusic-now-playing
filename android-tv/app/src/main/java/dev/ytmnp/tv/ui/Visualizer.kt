@@ -11,11 +11,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.ShaderBrush
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.Density
 import dev.ytmnp.tv.media.Spectrum
 import kotlin.math.max
@@ -43,15 +41,16 @@ fun barCount(widthPx: Float, density: Density): Int =
 /**
  * The bars visualizer: pill bars with round "dot" peaks that hold and then fall,
  * colored across five cover hues from bass to treble (eased toward a new cover's
- * hues at 4% a frame), fading out toward the top.
+ * hues at 4% a frame), fading out toward the top. No offscreen layer and a single
+ * shared shader: both matter on a weak TV GPU.
  */
 @Composable
 fun BarsVisualizer(spectrum: Spectrum, stops: List<Color>, tick: State<Long>, modifier: Modifier) {
     val pal = remember { Array(5) { floatArrayOf(0f, 0f, 0f) }.also { a -> stops.forEachIndexed { i, c -> a[i] = floatArrayOf(c.red, c.green, c.blue) } } }
-    Canvas(modifier.graphicsLayer {
-        alpha = 0.92f
-        compositingStrategy = CompositingStrategy.Offscreen // for the fade-out mask
-    }) {
+    // No offscreen layer: on a weak TV GPU a full-width layer plus a mask cost more than
+    // the bars. Each bar gets its own color (sampled across the five hues) and a vertical
+    // gradient that does the CSS mask's job (opaque up to 35%, transparent at the top).
+    Canvas(modifier) {
         tick.value
         val n = barCount(size.width, this)
         spectrum.wanted = n
@@ -62,23 +61,27 @@ fun BarsVisualizer(spectrum: Spectrum, stops: List<Color>, tick: State<Long>, mo
             pal[i][2] += (t.blue - pal[i][2]) * 0.04f
         }
         if (spectrum.n != n) return@Canvas
-        val grad = Brush.horizontalGradient(*Array(5) { k -> k / 4f to Color(pal[k][0], pal[k][1], pal[k][2]) })
         val slot = size.width / n
         val bw = max(1f * density, slot * 0.6f)
         val maxH = size.height * 0.86f
         val base = size.height - bw * 0.2f
+        // One shader for every bar and dot: the five-hue sweep (left to right) masked by the
+        // vertical fade (CSS mask: opaque up to 35% from the bottom, transparent at the top).
+        // A shader per bar made the render thread rebuild 244 gradients every frame.
+        val hues = android.graphics.LinearGradient(0f, 0f, size.width, 0f,
+            IntArray(5) { k -> Color(pal[k][0], pal[k][1], pal[k][2], 0.92f).toArgb() }, floatArrayOf(0f, 0.25f, 0.5f, 0.75f, 1f),
+            android.graphics.Shader.TileMode.CLAMP)
+        val fade = android.graphics.LinearGradient(0f, 0f, 0f, size.height * 0.65f,
+            Color.Transparent.toArgb(), Color.Black.toArgb(), android.graphics.Shader.TileMode.CLAMP)
+        val brush = ShaderBrush(android.graphics.ComposeShader(hues, fade, android.graphics.PorterDuff.Mode.DST_IN))
         for (i in 0 until n) {
             val hh = max(spectrum.levels[i] * maxH, bw)
             val x = i * slot + (slot - bw) / 2
-            drawRoundRect(grad, Offset(x, base - hh), Size(bw, hh), CornerRadius(bw / 2))
+            drawRoundRect(brush, Offset(x, base - hh), Size(bw, hh), CornerRadius(bw / 2))
+            if (spectrum.peaks[i] >= 0.03f) {
+                val cy = base - max(spectrum.peaks[i] * maxH, bw) - bw * 0.95f
+                drawCircle(brush, bw / 2, Offset(i * slot + slot / 2, cy))
+            }
         }
-        for (i in 0 until n) {
-            if (spectrum.peaks[i] < 0.03f) continue
-            val cx = i * slot + slot / 2
-            val cy = base - max(spectrum.peaks[i] * maxH, bw) - bw * 0.95f
-            drawCircle(grad, bw / 2, Offset(cx, cy))
-        }
-        // mask-image: linear-gradient(to top, #000 35%, transparent)
-        drawRect(Brush.verticalGradient(0f to Color.Transparent, 0.65f to Color.Black, 1f to Color.Black), blendMode = BlendMode.DstIn)
     }
 }

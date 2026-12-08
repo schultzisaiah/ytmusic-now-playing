@@ -2,9 +2,22 @@
 
 Bringing the now-playing screen to Google TV as a native app. Work in progress on the `android-tv` branch.
 
+## What the Google TV Streamer taught us (Dec 2026)
+
+Tested on the owner's Google TV Streamer (Android 14, MT8696, PowerVR GE9215, 1080p UI on 4K output):
+
+- **YouTube Music plays inside the YouTube app** (`com.google.android.youtube.tv`, session `starboard`); the YouTube Music app just opens it.
+- **Its session shares:** title, artist, album, duration, position, play/pause/next/prev/seek. **It doesn't share:** a queue, like/dislike, or square art (only a 544×306 thumbnail: the square cover scaled to full width with the top and bottom cut off).
+- **YouTube stops playback when anything else comes to the front,** another activity or a screensaver (screensavers are `DreamActivity` on Android 11+). It also holds the screen awake while playing, so the system screensaver never starts. No setting or Premium changes this on TV; only unofficial clients with background playback get around it.
+- **An overlay works:** YouTube keeps playing under it. Hence the accessibility-service overlay below.
+- **The output-mix visualizer hears YouTube.**
+- **Song changes arrive in steps:** no metadata, then a title-less update with the old art, then the new title (with the old art when going back), then the new art ~0.2 s later. Going back also tears the session down and recreates it. `NowPlayingRepo` holds the current song through all of that.
+
 ## `app/`: Now Playing
 
-A Compose app (`dev.ytmnp.tv`) with two surfaces that share one screen (`ui/NowPlayingHost`):
+A Compose app (`dev.ytmnp.tv`) with three surfaces that share one screen (`ui/NowPlayingHost`):
+
+- **`overlay/NowPlayingOverlayService`** is the main one for YouTube. An accessibility service sees remote keys. Once you've settled into a music track (one with an album; never videos) with no remote press for 8 s, it shows Now Playing as a non-focusable, **opaque** accessibility overlay over YouTube, which keeps playing. While it's up it handles OK, ◀ ▶ and ▲ itself. Back closes it and snoozes it until the next track (3 min at most). Home and other navigation keys close it and pass through; media keys pass through.
 
 - **`MainActivity`**, opened from the launcher. Remote: OK = play/pause, ◀ ▶ = previous/next, ▲ = like. The controls and times fade after 3 s (ambient idle); the first key press after that only wakes them. It keeps the screen on while music plays.
 - **`NowPlayingDream`**, the screensaver: the same screen, always idle. DreamService isn't a LifecycleOwner, so it supplies the lifecycle and saved-state owners Compose needs.
@@ -37,7 +50,7 @@ Deliberately left out:
 
 The output-mix visualizer is shared by every app on the device. If another app already has it enabled, the capture size can't change, so `Spectrum` keeps whatever size is in use.
 
-Like/dislike are matched on the custom action's id and label. A label starting with "Remove …" counts as active, which is Mock Music's convention. **Check this against YT Music on a real device.**
+Like/dislike are matched on the custom action's id and label; a label starting with "Remove …" counts as active (Mock Music's convention). YouTube on the Streamer offers no such actions, so the thumbs stay hidden there.
 
 The font is converted locally from the web harness's copy (needs `fonttools` and `brotli`):
 
@@ -48,11 +61,31 @@ python3 -c "from fontTools.ttLib import TTFont; f=TTFont('dev/mock/gsf.woff2'); 
 
 Build needs compileSdk 37.1 (Compose 1.13 / Material 3 1.5); `targetSdk` stays 36.
 
+**Always use the release build on real hardware.** Debug builds are debuggable, so ART mostly interprets them; on the Streamer that was 87% of the main thread and ~2 fps. The release build is minified and signed with the local debug key, so it installs over either.
+
 ```sh
-./gradlew :app:assembleDebug && adb install -r app/build/outputs/apk/debug/app-debug.apk
+./gradlew :app:assembleRelease && adb install -r -g app/build/outputs/apk/release/app-release.apk
 adb shell cmd notification allow_listener dev.ytmnp.tv/dev.ytmnp.tv.media.NowPlayingListener
+# the overlay (keep any services already listed in enabled_accessibility_services):
+adb shell settings put secure enabled_accessibility_services dev.ytmnp.tv/dev.ytmnp.tv.overlay.NowPlayingOverlayService
+adb shell settings put secure accessibility_enabled 1
+# optional, for players that keep playing in the background (not YouTube):
 adb shell settings put secure screensaver_components dev.ytmnp.tv/dev.ytmnp.tv.NowPlayingDream
 ```
+
+Debug commands (shell only): `adb shell am broadcast -a dev.ytmnp.tv.OVERLAY --es do show|hide|dumpart`, `--es do idle --ei seconds N`, `--es do perf --ei off <mask>` (see `ui/Perf.kt`). Simulated key presses (`input keyevent`, the emulator console) never reach an accessibility service, so remote behavior needs a real remote.
+
+**Performance on the Streamer** went from 1.6 to ~47 fps:
+- release build;
+- an opaque overlay (a translucent one made SurfaceFlinger GPU-composite YouTube's layer and ours, both upscaled to 4K, every frame);
+- the background baked into one image per cover, with the filter and tint folded into its pixels;
+- glow and shadow as cached radial gradients instead of live blurs;
+- the cover as a texture-filled path instead of a clip;
+- one shared shader for the visualizer, with no offscreen layer.
+
+Measure with `dumpsys gfxinfo dev.ytmnp.tv` and use "Total frames" (framestats keeps only 120 frames).
+
+**Album art:** `media/ArtLookup.kt` looks up the full square cover on the iTunes Search API. A candidate is accepted only if its middle band matches YouTube's strip pixel for pixel at thumbnail size (≤ 0.11 mean difference), or if it's clearly the best match (≤ 0.2, at least 0.07 ahead of the runner-up) and the album name matches too. Results and misses are cached in memory and on disk. Privacy: each new track's artist and album/title go to Apple.
 
 ## `mockplayer/`: Mock Music, a stand-in for YT Music
 

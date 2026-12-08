@@ -182,7 +182,7 @@ fun Progress(np: NowPlaying, c: Scheme, tick: State<Long>, maxWidth: Dp, modifie
                     val ramp = min(1f, (px - start) / wl)
                     val y = mid + amp * ramp * sin(px / wl * 2 * PI.toFloat() - waveAmp[1])
                     if (px == start) p.moveTo(px, y) else p.lineTo(px, y)
-                    px += 1.5f
+                    px += 3f // every 3px: smooth at this amplitude, half the points to tessellate
                 }
                 drawPath(p, c.p, style = Stroke(lw, cap = StrokeCap.Round))
             }

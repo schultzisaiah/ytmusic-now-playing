@@ -2,7 +2,6 @@ package dev.ytmnp.tv.ui
 
 import android.graphics.Bitmap
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -29,8 +28,14 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.asAndroidPath
+import androidx.compose.runtime.produceState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import kotlin.math.PI
@@ -46,7 +51,7 @@ import kotlin.math.sin
  * stretched across the screen) and drawn with bilinear filtering. Far cheaper than
  * a live blur at 4K, and visually the same.
  */
-fun blurredBackdrop(src: Bitmap): ImageBitmap {
+fun blurredBackdrop(src: Bitmap, tint: Color): ImageBitmap {
     val n = 48
     val small = Bitmap.createScaledBitmap(src.copy(Bitmap.Config.ARGB_8888, false), n, n, true)
     val px = IntArray(n * n).also { small.getPixels(it, 0, n, 0, 0, n, n) }
@@ -54,6 +59,15 @@ fun blurredBackdrop(src: Bitmap): ImageBitmap {
     val g = FloatArray(n * n) { ((px[it] shr 8) and 255).toFloat() }
     val b = FloatArray(n * n) { (px[it] and 255).toFloat() }
     repeat(3) { for (ch in arrayOf(r, g, b)) { boxBlur(ch, n, 2, true); boxBlur(ch, n, 2, false) } }
+    // Bake the CSS filter (saturate(1.4) brightness(.55)) and the 50% tint into the pixels,
+    // so the GPU samples a plain texture instead of running a color matrix over the screen.
+    val m = FloatArray(20).also { backdropMatrix(tint).values.copyInto(it) }
+    for (i in px.indices) {
+        val ri = r[i]; val gi = g[i]; val bi = b[i]
+        r[i] = m[0] * ri + m[1] * gi + m[2] * bi + m[4]
+        g[i] = m[5] * ri + m[6] * gi + m[7] * bi + m[9]
+        b[i] = m[10] * ri + m[11] * gi + m[12] * bi + m[14]
+    }
     for (i in px.indices) px[i] = (255 shl 24) or (r[i].roundToInt().coerceIn(0, 255) shl 16) or
         (g[i].roundToInt().coerceIn(0, 255) shl 8) or b[i].roundToInt().coerceIn(0, 255)
     return Bitmap.createBitmap(px, n, n, Bitmap.Config.ARGB_8888).asImageBitmap()
@@ -72,43 +86,84 @@ private fun boxBlur(c: FloatArray, n: Int, r: Int, horizontal: Boolean) {
     out.copyInto(c)
 }
 
-/** saturate(1.4) brightness(.55), as in the CSS filter. */
-private val BackdropFilter = ColorFilter.colorMatrix(ColorMatrix().apply {
+/**
+ * saturate(1.4) brightness(.55), then the 50% surface tint on top (.np-tint), as one
+ * color matrix: out = .5·filtered + .5·tint. Applied to the backdrop's pixels once.
+ */
+private fun backdropMatrix(tint: Color): ColorMatrix = ColorMatrix().apply {
     setToSaturation(1.4f)
     val m = this.values
-    for (row in 0..2) for (col in 0..3) m[row * 5 + col] *= 0.55f
-})
+    for (row in 0..2) {
+        for (col in 0..3) m[row * 5 + col] *= 0.55f * 0.5f
+        m[row * 5 + 4] += 0.5f * 255f * when (row) { 0 -> tint.red; 1 -> tint.green; else -> tint.blue }
+    }
+}
 
 /**
- * Blurred cover + tint + two slowly spinning Material shapes + bottom shade.
- * A new cover sweeps outward from [origin] (the album art's centre) in a widening
- * circle with a soft edge, like the web version's masked reveal.
+ * The whole background as one image, built once per cover off the main thread: the
+ * tinted blurred cover and the bottom shade, at half resolution (it's all soft),
+ * covering the web's oversized -12% inset so it can drift.
+ *
+ * On the Streamer's GPU each full-screen blended layer cost ~7 fps, so the background
+ * is a single opaque quad. TV departures from the web: no Material shapes (.np-deco;
+ * they could no longer spin cheaply, and static they added nothing), and the shade
+ * drifts with the cover (slowly, 60 s per swing).
+ */
+fun bakeBackground(backdrop: ImageBitmap, screenW: Int, screenH: Int): ImageBitmap {
+    val k = 0.5f
+    val bw = (screenW * 1.24f * k).roundToInt().coerceAtLeast(1)
+    val bh = (screenH * 1.24f * k).roundToInt().coerceAtLeast(1)
+    val bmp = android.graphics.Bitmap.createBitmap(bw, bh, android.graphics.Bitmap.Config.ARGB_8888)
+    val cv = android.graphics.Canvas(bmp)
+    val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG or android.graphics.Paint.FILTER_BITMAP_FLAG)
+    // The blurred, tinted cover, cropped like object-fit: cover.
+    val side = max(bw, bh).toFloat()
+    cv.drawBitmap(backdrop.asAndroidBitmap(), null,
+        android.graphics.RectF((bw - side) / 2, (bh - side) / 2, (bw + side) / 2, (bh + side) / 2), paint)
+    // The screen's area inside the oversized image.
+    val oy = screenH * 0.12f * k
+    val sh = screenH * k
+    // .np-shade: black .45 at the screen's bottom edge, fading out by 40% (and below it, solid)
+    paint.shader = android.graphics.LinearGradient(0f, oy + sh * 0.6f, 0f, oy + sh,
+        Color.Transparent.toArgb(), Color.Black.copy(alpha = 0.45f).toArgb(), android.graphics.Shader.TileMode.CLAMP)
+    cv.drawRect(0f, 0f, bw.toFloat(), bh.toFloat(), paint)
+    paint.shader = null
+    return bmp.asImageBitmap()
+}
+
+/**
+ * The background (one baked image per cover, see [bakeBackground]), drifting like the
+ * web's `.np-bg` (scale/rotate/translate over 60 s, alternating). A new cover sweeps
+ * outward from [origin] (the album art's centre) in a widening circle with a soft edge.
  */
 @Composable
 fun Background(backdrop: ImageBitmap?, c: Scheme, origin: Offset) {
-    var shown by remember { mutableStateOf(backdrop) }
+    var size by remember { mutableStateOf(IntSize.Zero) }
+    // Bake off the main thread whenever the cover (or the screen size) changes.
+    val baked by produceState<ImageBitmap?>(null, backdrop, size) {
+        if (backdrop == null || size == IntSize.Zero) { value = null; return@produceState }
+        value = withContext(Dispatchers.Default) { bakeBackground(backdrop, size.width, size.height) }
+    }
+    var shown by remember { mutableStateOf<ImageBitmap?>(null) }
     var previous by remember { mutableStateOf<ImageBitmap?>(null) }
     val sweep = remember { Animatable(1.35f) }
-    LaunchedEffect(backdrop) {
-        if (backdrop === shown) return@LaunchedEffect
-        if (shown == null) { shown = backdrop; return@LaunchedEffect }
+    LaunchedEffect(baked) {
+        val b = baked ?: return@LaunchedEffect
+        if (b === shown) return@LaunchedEffect
+        if (shown == null) { shown = b; return@LaunchedEffect }
         previous = shown
-        shown = backdrop
+        shown = b
         sweep.snapTo(0f)
         sweep.animateTo(1.35f, tween(2200, easing = Ease.Reveal))
         previous = null
     }
 
-    // .np-bg: inset -12%, drifting (scale/rotate/translate) over 60 s, alternating.
     val drift = rememberInfiniteTransition(label = "bgDrift")
     val t by drift.animateFloat(0f, 1f, infiniteRepeatable(tween(60_000, easing = Ease.CssInOut), RepeatMode.Reverse), label = "t")
-    // Spinning decorations: 150 s and 200 s per turn.
-    val spin = rememberInfiniteTransition(label = "deco")
-    val a by spin.animateFloat(0f, 360f, infiniteRepeatable(tween(150_000, easing = LinearEasing)), label = "a")
-    val b by spin.animateFloat(360f, 0f, infiniteRepeatable(tween(200_000, easing = LinearEasing)), label = "b")
 
-    Box(Modifier.fillMaxSize()) {
+    Box(Modifier.fillMaxSize().onSizeChanged { size = it }) {
         Canvas(Modifier.fillMaxSize().graphicsLayer {
+            if (!Perf.on(Perf.MOTION)) return@graphicsLayer
             // keyframes 0% → 50% → 100%: scale 1 → 1.15 → 1.06, rotate 0 → 4° → −3°, translate 0 → (−2%,1%) → (2%,−1%)
             val (s, r, tx, ty) = if (t < 0.5f) {
                 val k = t / 0.5f
@@ -120,37 +175,28 @@ fun Background(backdrop: ImageBitmap?, c: Scheme, origin: Offset) {
             scaleX = s; scaleY = s; rotationZ = r
             translationX = tx * size.width * 1.24f; translationY = ty * size.height * 1.24f
         }) {
-            shown?.let { img ->
-                previous?.let { drawBackdrop(it) }
-                if (previous == null) drawBackdrop(img)
-                else drawSweep(img, origin, sweep.value)
-            }
-        }
-        Canvas(Modifier.fillMaxSize()) {
-            drawRect(c.s.copy(alpha = 0.5f)) // .np-tint
-            val vh = size.height / 100f
-            // .np-deco.a: 95vh, left −30vh, bottom −42vh, pc @ .42, 9 lobes
-            drawBlob(9, 0.07f, Offset(-30 * vh, size.height + 42 * vh - 95 * vh), 95 * vh, a, c.pc.copy(alpha = 0.42f))
-            // .np-deco.b: 62vh, right −16vh, top −24vh, tc @ .32, 4 lobes
-            drawBlob(4, 0.16f, Offset(size.width + 16 * vh - 62 * vh, -24 * vh), 62 * vh, b, c.tc.copy(alpha = 0.32f))
-            // .np-shade: black .45 at the bottom fading out by 40%
-            drawRect(Brush.verticalGradient(0.6f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.45f)))
+            val img = shown
+            if (img == null) { drawRect(c.s); return@Canvas }
+            val prev = previous
+            if (prev == null) drawBaked(img)
+            else { drawBaked(prev); drawSweep(img, origin, sweep.value) }
         }
     }
 }
 
-/** The blurred cover filling an area 24% larger than the screen (inset −12%), cropped like object-fit: cover. */
-private fun DrawScope.drawBackdrop(img: ImageBitmap) {
+/** The baked background over the screen plus the 12% inset on every side. */
+private fun DrawScope.drawBaked(img: ImageBitmap) {
     val w = size.width * 1.24f
     val h = size.height * 1.24f
-    val side = max(w, h)
     drawImage(img, srcOffset = IntOffset.Zero, srcSize = IntSize(img.width, img.height),
-        dstOffset = IntOffset((-(side - size.width) / 2).roundToInt(), (-(side - size.height) / 2).roundToInt()),
-        dstSize = IntSize(side.roundToInt(), side.roundToInt()),
-        colorFilter = BackdropFilter, filterQuality = FilterQuality.High)
+        dstOffset = IntOffset((-(w - size.width) / 2).roundToInt(), (-(h - size.height) / 2).roundToInt()),
+        dstSize = IntSize(w.roundToInt(), h.roundToInt()), filterQuality = FilterQuality.Low)
 }
 
-/** mask: radial-gradient(circle farthest-corner at origin, #000 (sweep − 30%), transparent sweep). */
+/**
+ * mask: radial-gradient(circle farthest-corner at origin, #000 (sweep − 30%), transparent sweep).
+ * Uses a layer, but only for the 2.2 s of the sweep.
+ */
 private fun DrawScope.drawSweep(img: ImageBitmap, origin: Offset, sweep: Float) {
     val far = listOf(Offset.Zero, Offset(size.width, 0f), Offset(0f, size.height), Offset(size.width, size.height))
         .maxOf { hypot(it.x - origin.x, it.y - origin.y) } * 1.24f
@@ -158,28 +204,9 @@ private fun DrawScope.drawSweep(img: ImageBitmap, origin: Offset, sweep: Float) 
     val inner = ((sweep - 0.3f) * far).coerceAtLeast(0f)
     val pad = Offset(size.width * 0.12f, size.height * 0.12f)
     drawContext.canvas.saveLayer(androidx.compose.ui.geometry.Rect(-pad.x, -pad.y, size.width + pad.x, size.height + pad.y), androidx.compose.ui.graphics.Paint())
-    drawBackdrop(img)
+    drawBaked(img)
     drawRect(Brush.radialGradient(0f to Color.Black, inner / outer to Color.Black, 1f to Color.Transparent,
         center = origin, radius = outer), blendMode = BlendMode.DstIn)
     drawContext.canvas.restore()
 }
 
-/** The userscript's polar blob: r = 1 − amp + amp·cos(lobes·θ). */
-fun blobPath(lobes: Int, amp: Float, topLeft: Offset, side: Float, steps: Int = 200): Path {
-    val p = Path()
-    for (i in 0 until steps) {
-        val t = i.toFloat() / steps * 2 * PI.toFloat()
-        val r = 1 - amp + amp * cos(lobes * t)
-        val x = topLeft.x + side * (0.5f + 0.5f * r * cos(t))
-        val y = topLeft.y + side * (0.5f + 0.5f * r * sin(t))
-        if (i == 0) p.moveTo(x, y) else p.lineTo(x, y)
-    }
-    p.close()
-    return p
-}
-
-private fun DrawScope.drawBlob(lobes: Int, amp: Float, topLeft: Offset, side: Float, deg: Float, color: Color) {
-    rotate(deg, pivot = Offset(topLeft.x + side / 2, topLeft.y + side / 2)) {
-        drawPath(blobPath(lobes, amp, topLeft, side), color)
-    }
-}

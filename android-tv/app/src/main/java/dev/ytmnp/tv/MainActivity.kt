@@ -4,35 +4,28 @@ import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
-import android.os.SystemClock
 import android.provider.Settings
 import android.view.KeyEvent
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
-import androidx.compose.runtime.setValue
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import dev.ytmnp.tv.media.NowPlayingRepo
 import dev.ytmnp.tv.ui.NowPlayingHost
-import dev.ytmnp.tv.ui.Press
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
- * The now-playing screen, opened from the launcher.
- * Remote: OK = play/pause · ◀ ▶ = previous/next · ▲ = like.
- * The controls fade after 3 s without input (ambient idle); the first key press
- * after that only wakes them.
+ * The now-playing screen as an app, opened from the launcher. Useful for music apps
+ * that keep playing in the background. YouTube stops when it leaves the foreground,
+ * so for YouTube the overlay ([dev.ytmnp.tv.overlay.NowPlayingOverlayService]) is used.
  */
 class MainActivity : ComponentActivity() {
-    private var lastInput by mutableLongStateOf(SystemClock.uptimeMillis())
-    private var press by mutableStateOf<Press?>(null)
+    private val remote = Remote()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -41,12 +34,12 @@ class MainActivity : ComponentActivity() {
             requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 1)
         }
         setContent {
-            val idle by produceState(false, lastInput) {
+            val idle by produceState(false, remote.lastInput) {
                 value = false
-                delay(IDLE_MS)
+                delay(Remote.IDLE_MS)
                 value = true
             }
-            NowPlayingHost(idle, press) {
+            NowPlayingHost(idle, remote.press) {
                 startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
             }
         }
@@ -65,28 +58,8 @@ class MainActivity : ComponentActivity() {
     override fun onStop() { NowPlayingRepo.stop(); super.onStop() }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
-        // Without access the prompt's button needs normal focus handling.
+        // Without access (or with nothing playing) the prompt's button needs normal focus handling.
         if (!NowPlayingRepo.access.value || NowPlayingRepo.state.value == null) return super.onKeyDown(keyCode, event)
-        val wasIdle = SystemClock.uptimeMillis() - lastInput > IDLE_MS
-        lastInput = SystemClock.uptimeMillis()
-        val action = when (keyCode) {
-            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> "play"
-            KeyEvent.KEYCODE_DPAD_LEFT -> "prev"
-            KeyEvent.KEYCODE_DPAD_RIGHT -> "next"
-            KeyEvent.KEYCODE_DPAD_UP -> "like"
-            KeyEvent.KEYCODE_DPAD_DOWN -> null
-            else -> return super.onKeyDown(keyCode, event)
-        }
-        if (wasIdle || action == null || event.repeatCount > 0) return true
-        when (action) {
-            "play" -> NowPlayingRepo.playPause()
-            "prev" -> NowPlayingRepo.previous()
-            "next" -> NowPlayingRepo.next()
-            "like" -> NowPlayingRepo.like()
-        }
-        press = Press(action)
-        return true
+        return remote.onKeyDown(keyCode, event.repeatCount) || super.onKeyDown(keyCode, event)
     }
-
-    companion object { const val IDLE_MS = 3000L }
 }

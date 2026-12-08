@@ -15,6 +15,15 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.ImageShader
+import androidx.compose.ui.graphics.ShaderBrush
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.BlurredEdgeTreatment
 import androidx.compose.ui.draw.blur
@@ -75,8 +84,9 @@ class CoverMotion {
         val sp = (nowMs - burstT0) / 1700f
         val spin = if (sp in 0f..1f) PI.toFloat() * spinEase(sp) else 0f
         val p = Path()
-        for (i in 0 until 144) {
-            val t = i / 144f * TAU
+        // 96 points: smooth at TV size, and the outline is rebuilt every frame (cheaper to tessellate than 144).
+        for (i in 0 until 96) {
+            val t = i / 96f * TAU
             val ts = t - spin
             var r = 1 - amp + amp * cos(12 * (ts + rot))
             if (burst > 0f) {
@@ -134,42 +144,94 @@ fun Cover(
         })
     }
 
-    Box(modifier.graphicsLayer {
+    // .np-frame img: the art crossfades over 1 s when it changes.
+    var current by remember { mutableStateOf(art) }
+    var previous by remember { mutableStateOf<ImageBitmap?>(null) }
+    val fade = remember { Animatable(1f) }
+    LaunchedEffect(art) {
+        if (art === current) return@LaunchedEffect
+        previous = current
+        current = art
+        fade.snapTo(0f)
+        fade.animateTo(1f, tween(1000, easing = Ease.Css))
+        previous = null
+    }
+    val brushes = remember { HashMap<Pair<ImageBitmap, Size>, ShaderBrush>() }
+    // The glow and shadow gradients only change with the colors (and size), not per frame.
+    val glows = remember { HashMap<Long, Brush>() }
+
+    // One canvas for glow, shadow and art. On a weak TV GPU the live blurs and the
+    // per-frame path clip were the most expensive things on screen, so:
+    //  - the glow and drop shadow are radial gradients shaped like a Gaussian-blurred disc
+    //    (the cookie is nearly round, so its blurred shadow is too);
+    //  - the art is a texture filling the animated cookie path, instead of a clip.
+    Canvas(modifier.graphicsLayer {
         // The cover's size pulses on the kick, separately from the scallops.
         motion.advance(tick.value, playing)
         val kick = max(0f, (spectrum.bass - 0.55f) / 0.45f)
         val k = 1f + kick * kick * 0.04f
         scaleX = k; scaleY = k
     }) {
+        val now = tick.value
+        val bass = spectrum.bass
+        val half = size.minDimension / 2
         // .np-glow: inset 6%, circle, primary, blur(80px), opacity .38
-        Box(Modifier.matchParentSize().insetFraction(0.06f)
-            .blur(sigma(40.dp), BlurredEdgeTreatment.Unbounded)
-            .background(c.p.copy(alpha = 0.38f), CircleShape))
-
-        Box(Modifier.matchParentSize().graphicsLayer { scaleX = pop.value; scaleY = pop.value }) {
-            // .np-shadow: drop-shadow(0 34px 50px rgba(0,0,0,.55)) following the cut-out
-            Canvas(Modifier.matchParentSize().blur(sigma(25.px), BlurredEdgeTreatment.Unbounded)) {
-                val path = motion.path(size, tick.value, spectrum.bass)
-                translate(0f, 34.px.toPx()) { drawPath(path, Color.Black.copy(alpha = 0.55f)) }
-            }
-            // .np-frame: the art, clipped to the live shape
-            Box(Modifier.matchParentSize()
-                .graphicsLayer {
-                    val now = tick.value
-                    val bass = spectrum.bass
-                    shape = object : Shape {
-                        override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density) =
-                            Outline.Generic(motion.path(size, now, bass))
-                    }
-                    clip = true
-                }
-                .background(c.s2)) {
-                Crossfade(art, animationSpec = tween(1000), label = "art") { bmp ->
-                    if (bmp != null) Image(bmp, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, colorFilter = filter)
-                }
-            }
+        // Each gradient is drawn only over its own extent (radius + 3σ); larger rects just blend transparent pixels.
+        val glowR = half * 0.88f + 3 * 40.dp.toPx()
+        if (glows.size > 64) glows.clear()
+        val glowKey = c.p.value.toLong() xor (half.toBits().toLong() shl 1)
+        drawCircle(glows.getOrPut(glowKey) { blurredDisc(center, half * 0.88f, 40.dp.toPx(), c.p.copy(alpha = 0.38f)) }, glowR, center)
+        scale(pop.value, pivot = center) {
+            // .np-shadow: drop-shadow(0 34px 50px rgba(0,0,0,.55)), i.e. σ 25px, offset 34px down
+            val shadowCenter = center + Offset(0f, 34.px.toPx())
+            val shadowR = half * 0.96f + 3 * 25.px.toPx()
+            drawCircle(glows.getOrPut(half.toBits().toLong() shl 2 or 1) {
+                blurredDisc(shadowCenter, half * 0.96f, 25.px.toPx(), Color.Black.copy(alpha = 0.55f))
+            }, shadowR, shadowCenter)
+            val path = if (Perf.on(Perf.COVER_CLIP)) motion.path(size, now, bass) else null
+            fun fill(brush: Brush, alpha: Float = 1f, filter: ColorFilter? = null) =
+                if (path != null) drawPath(path, brush, alpha = alpha, colorFilter = filter)
+                else drawRect(brush, alpha = alpha, colorFilter = filter)
+            fill(SolidColor(c.s2))
+            previous?.let { fill(brushes.getOrPut(it to size) { artBrush(it, size) }, 1f, filter) }
+            current?.let { fill(brushes.getOrPut(it to size) { artBrush(it, size) }, if (previous != null) fade.value else 1f, filter) }
+            if (brushes.size > 6) brushes.keys.filter { it.first !== current && it.first !== previous }.forEach { brushes.remove(it) }
         }
     }
+}
+
+/** The art as a texture, scaled and centred like object-fit: cover. */
+private fun artBrush(img: ImageBitmap, size: Size): ShaderBrush {
+    val shader = ImageShader(img, TileMode.Clamp, TileMode.Clamp)
+    val s = max(size.width / img.width, size.height / img.height)
+    shader.setLocalMatrix(android.graphics.Matrix().apply {
+        setScale(s, s)
+        postTranslate((size.width - img.width * s) / 2, (size.height - img.height * s) / 2)
+    })
+    return ShaderBrush(shader)
+}
+
+/**
+ * A disc of [radius] blurred with a Gaussian of [sigma], as a radial gradient: the
+ * coverage at distance r is ½·erfc((r − radius) / (σ√2)).
+ */
+private fun blurredDisc(center: Offset, radius: Float, sigma: Float, color: Color): Brush {
+    val outer = radius + 3 * sigma
+    val stops = Array(16) { i ->
+        val f = i / 15f
+        val r = f * outer
+        val a = 0.5f * erfc((r - radius) / (sigma * 1.41421f))
+        f to color.copy(alpha = color.alpha * a.coerceIn(0f, 1f))
+    }
+    return Brush.radialGradient(*stops, center = center, radius = outer)
+}
+
+/** Complementary error function (Abramowitz–Stegun 7.1.26), plenty for a gradient. */
+private fun erfc(x: Float): Float {
+    val z = kotlin.math.abs(x)
+    val t = 1f / (1f + 0.3275911f * z)
+    val y = t * (0.254829592f + t * (-0.284496736f + t * (1.421413741f + t * (-1.453152027f + t * 1.061405429f)))) * kotlin.math.exp(-z * z)
+    return if (x >= 0) y else 2f - y
 }
 
 /** CSS `inset: f%`: shrink to (1 − 2f) of the parent and centre. */

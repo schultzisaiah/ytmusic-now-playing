@@ -71,11 +71,11 @@ fun NowPlayingScreen(np: NowPlaying?, v: Visuals, idle: Boolean, press: Press?, 
     var artCenter by remember { mutableStateOf(Offset.Zero) }
     val controlsAlpha by animateFloatAsState(if (idle) 0f else 1f, tween(600, easing = Ease.Css), label = "idle")
 
-    Box(Modifier.fillMaxSize().background(c.s)) {
-        Background(v.backdrop, c, artCenter)
+    Box(Modifier.fillMaxSize()) {
+        if (Perf.on(Perf.BACKGROUND)) Background(v.backdrop, c, artCenter)
 
         // .np-viz: left −16px, bottom −12px, width 100% + 32px, height 34vh + 12px
-        BarsVisualizer(spectrum, v.scheme.viz, tick, Modifier
+        if (Perf.on(Perf.VISUALIZER)) BarsVisualizer(spectrum, v.scheme.viz, tick, Modifier
             .align(Alignment.BottomStart)
             .offset(x = (-16).px, y = 12.px)
             .requiredWidth(conf.screenWidthDp.dp + 32.px)
@@ -148,7 +148,9 @@ private fun Meta(np: NowPlaying?, c: Scheme, tick: State<Long>, press: Press?, c
         val artistSize = min(cqw * 3, cqh * 4.6f).coerceIn(16.px, Sofa.ArtistMax)
         SoftText(np.track.artist, TextStyle(fontFamily = Fonts.flex(ctx, 600, artistSize.value * 2), fontWeight = FontWeight(600),
             fontSize = artistSize.value.sp, color = c.p), delayMs = 300)
-        val album = listOfNotNull(np.track.album.ifEmpty { null }, np.track.year.takeIf { it > 0 }?.toString()).joinToString("  ·  ")
+        // Singles often have an album named after the song: don't repeat the title.
+        val albumName = np.track.album.takeUnless { it.isBlank() || it.trim().equals(np.track.title.trim(), ignoreCase = true) }
+        val album = listOfNotNull(albumName, np.track.year.takeIf { it > 0 }?.toString()).joinToString("  ·  ")
         if (album.isNotEmpty()) SoftText(album, TextStyle(fontFamily = Fonts.flex(ctx, 400, Sofa.Album.value * 2),
             fontSize = Sofa.Album, color = c.onSv), delayMs = 420)
         Progress(np, c, tick, maxWidth = Sofa.ControlsRowMax, Modifier.padding(top = cqh * 2.4f))
@@ -160,6 +162,7 @@ private fun Meta(np: NowPlaying?, c: Scheme, tick: State<Long>, press: Press?, c
 
 /** --bx/--by: 10px·sin(t/7.3 min), 8px·sin(t/11.7 min + 1), so nothing sits still for hours. */
 private fun GraphicsLayerScope.burnIn(tick: State<Long>) {
+    if (!Perf.on(Perf.MOTION)) return
     tick.value // re-evaluate with the frame clock
     val t = System.currentTimeMillis() / 60000.0
     translationX = 10.px.toPx() * sin(t / 7.3 * 2 * PI).toFloat()

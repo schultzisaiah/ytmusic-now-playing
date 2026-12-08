@@ -1,0 +1,267 @@
+package dev.ytmnp.tv.overlay
+
+import android.accessibilityservice.AccessibilityService
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.graphics.PixelFormat
+import android.os.Handler
+import android.os.Looper
+import android.os.PowerManager
+import android.os.SystemClock
+import android.util.Log
+import android.view.KeyEvent
+import android.view.WindowManager
+import android.view.accessibility.AccessibilityEvent
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.platform.ComposeView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.setViewTreeLifecycleOwner
+import androidx.savedstate.SavedStateRegistry
+import androidx.savedstate.SavedStateRegistryController
+import androidx.savedstate.SavedStateRegistryOwner
+import androidx.savedstate.setViewTreeSavedStateRegistryOwner
+import dev.ytmnp.tv.Remote
+import dev.ytmnp.tv.media.NowPlayingRepo
+import dev.ytmnp.tv.ui.NowPlayingHost
+import kotlinx.coroutines.delay
+
+/**
+ * Now Playing as an overlay on top of whatever is playing.
+ *
+ * YouTube (which plays YouTube Music on Google TV) stops as soon as another activity
+ * or a screensaver comes to the front, and keeps the screen awake while it plays, so
+ * neither a normal screen nor a DreamService can show over it. An accessibility
+ * overlay can: YouTube stays in front and keeps playing underneath.
+ *
+ * The service sees every remote key, which gives a real idle timer: once you've
+ * settled into listening (a music track, i.e. one with an album, playing and no remote
+ * press for [settleMs]), the overlay appears. Dismissing it with Back snoozes it for
+ * [BACK_SNOOZE_MS] or until the next track starts, whichever comes first. While it's up the service handles the remote itself (OK, ◀ ▶, ▲, like the
+ * app) so YouTube never sees those keys; Back dismisses it, and Home or other
+ * navigation keys dismiss it and pass through. Media keys always pass through.
+ *
+ * The window is not focusable, so YouTube keeps window focus and doesn't pause.
+ *
+ * Testing (shell only: the receiver requires android.permission.DUMP):
+ *   adb shell am broadcast -a dev.ytmnp.tv.OVERLAY --es do show|hide
+ *   adb shell am broadcast -a dev.ytmnp.tv.OVERLAY --es do idle --ei seconds 8
+ */
+class NowPlayingOverlayService : AccessibilityService() {
+    private val main = Handler(Looper.getMainLooper())
+    private val remote = Remote()
+    private var window: OverlayWindow? = null
+    private var lastKey = SystemClock.uptimeMillis()
+    private var settleMs = SETTLE_MS
+    private var nothingSince = 0L
+    /** After Back: no auto-open on this track until this time. */
+    private var snoozeTrack: String? = null
+    private var snoozeUntil = 0L
+
+    override fun onServiceConnected() {
+        // Belt and braces: also request key filtering at runtime (the XML declares it too).
+        serviceInfo = serviceInfo.apply { flags = flags or android.accessibilityservice.AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS }
+        Log.i(TAG, "overlay service flags=${serviceInfo.flags} capabilities=${serviceInfo.capabilities}")
+        NowPlayingRepo.start(this)
+        registerReceiver(debug, IntentFilter(ACTION), "android.permission.DUMP", main, Context.RECEIVER_EXPORTED)
+        main.post(check)
+        Log.i(TAG, "overlay service connected; opens after ${settleMs / 1000}s settled")
+    }
+
+    override fun onDestroy() {
+        main.removeCallbacksAndMessages(null)
+        runCatching { unregisterReceiver(debug) }
+        window?.remove(immediately = true)
+        window = null
+        NowPlayingRepo.stop()
+        super.onDestroy()
+    }
+
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
+    override fun onInterrupt() {}
+
+    override fun onKeyEvent(event: KeyEvent): Boolean {
+        lastKey = SystemClock.uptimeMillis()
+        Log.i(TAG, "key ${KeyEvent.keyCodeToString(event.keyCode)} ${event.action} overlay=${window != null}")
+        if (window == null) return false // not showing: every key goes to the TV as usual
+        val code = event.keyCode
+        return when {
+            isMediaKey(code) -> { remote.poke(); false }
+            code == KeyEvent.KEYCODE_BACK -> {
+                if (event.action == KeyEvent.ACTION_UP) { snooze(); hide() }
+                true
+            }
+            Remote.handles(code) -> {
+                if (event.action == KeyEvent.ACTION_DOWN) remote.onKeyDown(code, event.repeatCount)
+                true
+            }
+            else -> {
+                // Home, Guide, Settings, app buttons…: get out of the way and let them through.
+                if (event.action == KeyEvent.ACTION_DOWN) hide()
+                false
+            }
+        }
+    }
+
+    /** Every second: open once settled into a music track; close if nothing is playing any more. */
+    private val check = object : Runnable {
+        override fun run() {
+            val np = NowPlayingRepo.state.value
+            // Music only: YouTube plays videos through the same session, and watching a video
+            // looks exactly like "idle while playing". YouTube Music tracks carry an album;
+            // videos (talk shows, most music videos) don't.
+            val playing = np?.playback?.playing == true && np.track.album.isNotBlank()
+            val now = SystemClock.uptimeMillis()
+            val interactive = getSystemService(PowerManager::class.java).isInteractive
+            val snoozed = snoozeTrack != null && np?.track?.id == snoozeTrack && now < snoozeUntil
+            if (window == null && playing && interactive && !snoozed && now - lastKey >= settleMs) show()
+            if (window != null) {
+                nothingSince = if (np == null) (if (nothingSince == 0L) now else nothingSince) else 0L
+                if (nothingSince != 0L && now - nothingSince > 10_000) hide()
+            }
+            main.postDelayed(this, 1000)
+        }
+    }
+
+    /** Back means "not now": hold off until the next track, or [BACK_SNOOZE_MS] at most. */
+    private fun snooze() {
+        snoozeTrack = NowPlayingRepo.state.value?.track?.id
+        snoozeUntil = SystemClock.uptimeMillis() + BACK_SNOOZE_MS
+        Log.i(TAG, "overlay snoozed until the next track (or ${BACK_SNOOZE_MS / 60_000} min)")
+    }
+
+    private fun show() {
+        if (window != null) return
+        remote.poke() // open with the controls showing, then let them fade
+        window = OverlayWindow(this, remote).also { it.add() }
+        Log.i(TAG, "overlay shown")
+    }
+
+    private fun hide() {
+        val w = window ?: return
+        window = null
+        lastKey = SystemClock.uptimeMillis() // the idle timer starts over
+        w.remove(immediately = false)
+        Log.i(TAG, "overlay hidden")
+    }
+
+    private val debug = object : BroadcastReceiver() {
+        override fun onReceive(c: Context, i: Intent) {
+            when (i.getStringExtra("do")) {
+                "show" -> show()
+                "hide" -> hide()
+                "perf" -> { dev.ytmnp.tv.ui.Perf.off = i.getIntExtra("off", 0); Log.i(TAG, "perf off=${dev.ytmnp.tv.ui.Perf.off}") }
+                "dumpart" -> NowPlayingRepo.state.value?.track?.art?.let { bmp ->
+                    // Debug: save the exact art bitmap the player provides, to inspect cropping.
+                    val f = java.io.File(getExternalFilesDir(null), "art.png")
+                    f.outputStream().use { bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+                    Log.i(TAG, "art ${bmp.width}x${bmp.height} saved to $f")
+                }
+                "idle" -> { settleMs = i.getIntExtra("seconds", 8) * 1000L; Log.i(TAG, "opens after ${settleMs / 1000}s settled") }
+            }
+        }
+    }
+
+    private fun isMediaKey(code: Int) = KeyEvent.isMediaSessionKey(code) ||
+        code == KeyEvent.KEYCODE_VOLUME_UP || code == KeyEvent.KEYCODE_VOLUME_DOWN || code == KeyEvent.KEYCODE_VOLUME_MUTE
+
+    companion object {
+        const val TAG = "YTMNP"
+        const val ACTION = "dev.ytmnp.tv.OVERLAY"
+        /** "Settled": this long without a remote press while a music track plays. */
+        const val SETTLE_MS = 8_000L
+        /** How long Back keeps it away, unless the next track starts sooner. */
+        const val BACK_SNOOZE_MS = 3 * 60_000L
+    }
+}
+
+/**
+ * The overlay window: a non-focusable accessibility overlay hosting the shared
+ * now-playing screen. Accessibility overlays aren't LifecycleOwners, so this provides
+ * the owners Compose expects.
+ *
+ * The window is OPAQUE. The TV outputs 4K from a 1080p UI, and a translucent layer on
+ * top of YouTube forced SurfaceFlinger to GPU-composite both our layer and YouTube's
+ * (each upscaled to 4K) on every frame, on the same weak GPU we render with. Opaque and
+ * full screen, it hides everything below, so the display hardware composites it alone.
+ * The .6 s fade in (and .45 s out) is done with the window's own alpha, so the layer is
+ * only blended for those moments.
+ */
+private class OverlayWindow(private val service: AccessibilityService, private val remote: Remote) :
+    LifecycleOwner, SavedStateRegistryOwner {
+    private val registry = LifecycleRegistry(this)
+    private val saved = SavedStateRegistryController.create(this)
+    override val lifecycle: Lifecycle get() = registry
+    override val savedStateRegistry: SavedStateRegistry get() = saved.savedStateRegistry
+
+    private val wm = service.getSystemService(WindowManager::class.java)
+    private var view: ComposeView? = null
+    private var lp: WindowManager.LayoutParams? = null
+    private var fader: android.animation.ValueAnimator? = null
+
+    fun add() {
+        saved.performRestore(null)
+        registry.handleLifecycleEvent(Lifecycle.Event.ON_CREATE)
+        val v = ComposeView(service).apply {
+            setViewTreeLifecycleOwner(this@OverlayWindow)
+            setViewTreeSavedStateRegistryOwner(this@OverlayWindow)
+            setContent {
+                val idle by produceState(false, remote.lastInput) {
+                    value = false
+                    delay(Remote.IDLE_MS)
+                    value = true
+                }
+                NowPlayingHost(idle, remote.press, onOpenSettings = null)
+            }
+        }
+        val params = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_FULLSCREEN or
+                WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON or WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
+            PixelFormat.OPAQUE).apply { alpha = 0f }
+        wm.addView(v, params)
+        view = v
+        lp = params
+        registry.handleLifecycleEvent(Lifecycle.Event.ON_START)
+        registry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
+        fade(to = 1f, ms = 600) {}
+    }
+
+    /** Animates the window's alpha (CSS `ease`). */
+    private fun fade(to: Float, ms: Long, then: () -> Unit) {
+        val v = view ?: return
+        val params = lp ?: return
+        fader?.cancel()
+        fader = android.animation.ValueAnimator.ofFloat(params.alpha, to).apply {
+            duration = ms
+            interpolator = android.view.animation.PathInterpolator(0.25f, 0.1f, 0.25f, 1f)
+            addUpdateListener {
+                params.alpha = it.animatedValue as Float
+                runCatching { wm.updateViewLayout(v, params) }
+            }
+            addListener(object : android.animation.AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: android.animation.Animator) { then() }
+            })
+            start()
+        }
+    }
+
+    fun remove(immediately: Boolean) {
+        val v = view ?: return
+        val done = {
+            view = null
+            fader?.cancel()
+            registry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
+            registry.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
+            runCatching { wm.removeView(v) }
+            registry.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY)
+        }
+        if (immediately) done() else fade(to = 0f, ms = 450) { v.post { done() } }
+    }
+}

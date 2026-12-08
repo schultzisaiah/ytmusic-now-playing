@@ -7,6 +7,8 @@
     <!-- Visualizer on the output mix (session 0) needs both. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <!-- Overlay experiment: draw over YouTube while it keeps playing. -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
 
     <application
         android:label="YTMNP probe"
@@ -33,6 +35,8 @@
                 <action android:name="android.service.notification.NotificationListenerService" />
             </intent-filter>
         </service>
+
+        <receiver android:name=".OverlayReceiver" android:exported="true" />
 
         <!-- Screensaver: tells us whether a dream ever starts while music plays. -->
         <service

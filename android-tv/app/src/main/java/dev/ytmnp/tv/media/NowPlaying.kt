@@ -26,6 +26,12 @@ data class Track(
     val year: Long,
     val durationMs: Long,
     val art: Bitmap?,
+    /**
+     * A cheap fingerprint of [art]'s pixels. YouTube announces a new song's title first and
+     * its art a moment later (and re-sends the same art as new Bitmap objects), so the
+     * screen keys its cover and colors on this, not on the track or the Bitmap identity.
+     */
+    val artSig: Int = 0,
 )
 
 data class Playback(val playing: Boolean, val positionMs: Long, val updatedAt: Long, val speed: Float) {
@@ -145,7 +151,23 @@ object NowPlayingRepo {
         val c = controller
         val md = c?.metadata
         val st = c?.playbackState
-        if (c == null || md == null) { _state.value = null; return }
+        if (c == null) {
+            // Going back a track, YouTube tears its session down and recreates it. Hold the
+            // last song briefly so a song change doesn't flash an empty screen.
+            if (_state.value != null) { lastGood = _state.value; lastGoodAt = SystemClock.elapsedRealtime() }
+            main.removeCallbacks(clear)
+            main.postDelayed(clear, HOLD_MS)
+            return
+        }
+        main.removeCallbacks(clear)        // YouTube's song change goes: no metadata → a title-less update with the old art →
+        // the new title (and, when going back, the old art) → the new art. Keep showing the
+        // current song through the first two steps instead of flashing an empty one. A
+        // session that really ends is dropped via onSessionDestroyed → refresh → no controller.
+        val current = _state.value ?: lastGood?.takeIf { SystemClock.elapsedRealtime() - lastGoodAt < HOLD_MS }
+        if (md == null) {
+            if (current == null || current.pkg != c.packageName) _state.value = null
+            return
+        }
 
         val title = md.getString(MediaMetadata.METADATA_KEY_TITLE) ?: md.getString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE) ?: ""
         val artist = md.getString(MediaMetadata.METADATA_KEY_ARTIST) ?: md.getString(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE) ?: ""
@@ -154,7 +176,19 @@ object NowPlayingRepo {
             ?: md.getBitmap(MediaMetadata.METADATA_KEY_ART)
             ?: md.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON)
         val id = md.getString(MediaMetadata.METADATA_KEY_MEDIA_ID) ?: "$title\u0000$artist"
-        val track = Track(id, title, artist, album, md.getLong(MediaMetadata.METADATA_KEY_YEAR), md.getLong(MediaMetadata.METADATA_KEY_DURATION), art)
+        val visible = title.filterNot { it.isWhitespace() || Character.getType(it) == Character.FORMAT.toInt() }
+        if (visible.isEmpty() && current != null && current.pkg == c.packageName) {
+            _state.value = current.copy(playback = Playback(
+                playing = st?.state == PlaybackState.STATE_PLAYING,
+                positionMs = st?.position?.coerceAtLeast(0) ?: 0,
+                updatedAt = st?.lastPositionUpdateTime ?: SystemClock.elapsedRealtime(),
+                speed = st?.playbackSpeed?.takeIf { it > 0 } ?: 1f))
+            return
+        }
+        val track = Track(id, title, artist, album, md.getLong(MediaMetadata.METADATA_KEY_YEAR), md.getLong(MediaMetadata.METADATA_KEY_DURATION), art, artSignature(art))
+        val prev = _state.value?.track
+        if (prev == null || prev.id != track.id || prev.artSig != track.artSig)
+            android.util.Log.i("YTMNP", "meta: '${track.title}' / '${track.album}' art=${art?.width}x${art?.height} sig=${track.artSig}")
 
         val playback = Playback(
             playing = st?.state == PlaybackState.STATE_PLAYING,
@@ -189,6 +223,21 @@ object NowPlayingRepo {
             like = like, dislike = dislike, liked = active(like), disliked = active(dislike),
         )
     }
+
+    /** 16 pixels on a 4×4 grid plus the size: enough to tell covers apart, cheap to compute. */
+    private fun artSignature(b: Bitmap?): Int {
+        if (b == null || b.isRecycled) return 0
+        var h = b.width * 31 + b.height
+        for (y in 0 until 4) for (x in 0 until 4) {
+            h = h * 31 + runCatching { b.getPixel((b.width * (2 * x + 1)) / 8, (b.height * (2 * y + 1)) / 8) }.getOrDefault(0)
+        }
+        return h
+    }
+
+    private const val HOLD_MS = 2500L
+    private var lastGood: NowPlaying? = null
+    private var lastGoodAt = 0L
+    private val clear = Runnable { _state.value = null; lastGood = null }
 
     // ---- commands
 
