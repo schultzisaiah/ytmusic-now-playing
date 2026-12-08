@@ -7,7 +7,7 @@
 // @downloadURL  https://raw.githubusercontent.com/schultzisaiah/ytmusic-now-playing/main/ytmusic-now-playing.user.js
 // @updateURL    https://raw.githubusercontent.com/schultzisaiah/ytmusic-now-playing/main/ytmusic-now-playing.user.js
 // @license      MIT
-// @version      3.11.0
+// @version      3.11.1
 // @description  A full-screen, album-art-driven "now playing" screen for YouTube Music (and music on YouTube) in a Material 3 Expressive style: dynamic color from the cover, shape-morphing controls, wavy progress, spectrum analyzer and up-next queue. Press \ or click the monitor icon in the player bar.
 // @match        https://music.youtube.com/*
 // @match        https://www.youtube.com/*
@@ -1653,11 +1653,21 @@ ${PROPS}
     return cards.find((c) => normT(c.title) && vt.includes(normT(c.title))) || null;
   }
   const VIDEO_TAGS = /\s*[([【]([^)\]】]*?(official|video|audio|lyrics?|visuali[sz]er|remaster(ed)?|\bhd\b|\bhq\b|\b4k\b|\bmv\b|m\/v)[^)\]】]*)[)\]】]/gi;
+  // A version tag ending the part after the dash ("… - Shiloh's Version", "… - Slowed + Reverb") isn't a song title.
+  const VERSION_TAIL = /\b(version|remix|mix|edit|cover|acoustic|instrumental|karaoke|slowed|sped[\s-]?up|reverb|nightcore)\s*$/i;
   function ytParseTitle(title, channel) {
     const t = title.replace(VIDEO_TAGS, '').replace(/\s*\|.*$/, '').trim() || title;
+    const ch = channel.replace(/\s*-\s*Topic$/i, '').replace(/VEVO$/i, '').trim();
     const m = t.match(/^(.+?)\s+[-–—]\s+(.+)$/);
-    if (m) return { artist: m[1].trim(), title: m[2].trim().replace(/^["“](.*)["”]$/, '$1') };
-    return { artist: channel.replace(/\s*-\s*Topic$/i, '').replace(/VEVO$/i, '').trim(), title: t };
+    if (m) {
+      const left = m[1].trim(), right = m[2].trim().replace(/^["“](.*)["”]$/, '$1'), nc = normT(ch);
+      if (nc && normT(left) === nc) return { artist: left, title: right }; // "Channel - Song": certain
+      if (nc && normT(right) === nc) return { artist: right, title: left }; // "Song - Channel"
+      // "Artist - Title", unless the left reads like a description ("End of Beginning by DJO but it's CINEMATIC")
+      // or the right is just a version tag: then it's one title, by the channel
+      if (!/\sby\s/i.test(left) && !VERSION_TAIL.test(right.replace(/\s*[([][^)\]]*[)\]]/g, ''))) return { artist: left, title: right };
+    }
+    return { artist: ch, title: t };
   }
   function ytTrack() {
     const p = mp();
