@@ -206,10 +206,11 @@ fun Cover(
     //    (the cookie is nearly round, so its blurred shadow is too);
     //  - the art is a texture filling the animated cookie path, instead of a clip.
     Canvas(modifier.graphicsLayer {
-        // The cover's size pulses on the kick, separately from the scallops.
+        // The cover's size pulses on the kick, separately from the scallops. Up to 8% here,
+        // twice the web's 4%: the TV is watched from across the room (owner's call).
         motion.advance(tick.value, playing)
         val kick = max(0f, (spectrum.bass - 0.55f) / 0.45f)
-        val k = 1f + kick * kick * 0.04f
+        val k = 1f + kick * kick * 0.08f
         scaleX = k; scaleY = k
     }) {
         val now = tick.value
