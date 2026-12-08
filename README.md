@@ -2,7 +2,7 @@
 
 # YouTube Music · Now Playing
 
-**A beautiful, full-screen "now playing" screen for YouTube Music.**<br>
+**A beautiful, full-screen "now playing" screen for YouTube Music, and for music on YouTube.**<br>
 Made for a second monitor, an iPad used as a display, or simply a screen saver that's worth looking at.
 
 [**Install**](#install) · [Features](#what-you-get) · [Shortcuts](#keyboard-shortcuts) · [FAQ](#faq)
@@ -31,6 +31,8 @@ It's a single userscript. There's nothing to sign up for, no server, and no trac
 
 👍 **Likes, Autoplay and controls** stay in sync with YouTube Music, including likes you make on your phone.
 
+▶️ **Works on YouTube too.** Play a music video or a Mix on youtube.com and open Now Playing from the player's controls. Behind a music video it finds the actual song, artist, album and square album cover; your playlist or Mix becomes the queue; and it steps aside while an ad plays, so you can skip it.
+
 🖥️ **Built to be left on.** It can open by itself when you switch to another window, fades into an uncluttered ambient view when you're not touching it, keeps your display awake, and shifts the layout imperceptibly over time to protect screens from burn-in.
 
 📐 **Fits any screen.** Widescreen monitors, iPads (4:3), portrait monitors and narrow browser windows each get their own layout.
@@ -52,6 +54,7 @@ It's a single userscript. There's nothing to sign up for, no server, and no trac
    On Chrome, open `chrome://extensions`, click **Details** under Tampermonkey and turn on **Allow User Scripts**.
 2. **[Install Now Playing →](https://raw.githubusercontent.com/schultzisaiah/ytmusic-now-playing/main/ytmusic-now-playing.user.js)** and click **Install** on the page that opens.
 3. **Open [music.youtube.com](https://music.youtube.com)**, play something, and click the new **monitor icon** in the player bar, or press <kbd>&#92;</kbd>.
+   On [youtube.com](https://www.youtube.com), the monitor icon is in the video player's controls, next to fullscreen.
 
 Updates arrive automatically through Tampermonkey.
 
@@ -59,9 +62,9 @@ Updates arrive automatically through Tampermonkey.
 
 Move the mouse to bring up the controls; leave it still for a few seconds and the screen drifts back into its ambient view. Hover any button to see what it does, what it's set to, and its keyboard shortcut.
 
-**It can open by itself.** While music is playing, Now Playing appears 10 seconds after you switch to another window (if you come right back, it steps aside again), or after 3 minutes without activity on the YouTube Music page. Turn this off with the ⏳ button or <kbd>T</kbd>. Both delays can be changed from the Tampermonkey menu.
+**It can open by itself.** While music is playing, Now Playing appears 10 seconds after you switch to another window (if you come right back, it steps aside again), or after 3 minutes without activity on the YouTube Music page. Turn this off with the ⏳ button or <kbd>T</kbd>. Both delays can be changed from the Tampermonkey menu. On youtube.com it only opens by itself for music, and not while you're sitting watching a music video.
 
-**Editing the queue.** Drag any of your songs, played or upcoming, to reorder them. Hover a song for **Play next** and **Remove**. Scroll up in the panel to see what's already played.
+**Editing the queue.** Drag any of your songs, played or upcoming, to reorder them. Hover a song for **Play next** and **Remove**. Scroll up in the panel to see what's already played. (Editing is for YouTube Music; on youtube.com the queue is there to see and play from.)
 
 ### Keyboard shortcuts
 

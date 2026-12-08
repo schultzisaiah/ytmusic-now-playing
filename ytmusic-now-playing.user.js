@@ -7,9 +7,10 @@
 // @downloadURL  https://raw.githubusercontent.com/schultzisaiah/ytmusic-now-playing/main/ytmusic-now-playing.user.js
 // @updateURL    https://raw.githubusercontent.com/schultzisaiah/ytmusic-now-playing/main/ytmusic-now-playing.user.js
 // @license      MIT
-// @version      3.9.5
-// @description  A full-screen, album-art-driven "now playing" screen for YouTube Music in a Material 3 Expressive style: dynamic color from the cover, shape-morphing controls, wavy progress, spectrum analyzer and up-next queue. Press \ or click the monitor icon in the player bar.
+// @version      3.10.0
+// @description  A full-screen, album-art-driven "now playing" screen for YouTube Music (and music on YouTube) in a Material 3 Expressive style: dynamic color from the cover, shape-morphing controls, wavy progress, spectrum analyzer and up-next queue. Press \ or click the monitor icon in the player bar.
 // @match        https://music.youtube.com/*
+// @match        https://www.youtube.com/*
 // @grant        GM_xmlhttpRequest
 // @grant        unsafeWindow
 // @grant        GM_registerMenuCommand
@@ -33,6 +34,10 @@
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
   const txt = (root, sel) => { const e = root && root.querySelector(sel); return e ? e.textContent.trim() : ''; };
   const TAU = Math.PI * 2;
+  /* The same screen runs on music.youtube.com and on youtube.com (for whatever plays in the watch player,
+     music videos especially). YouTube-specific hooks are in the "youtube.com" section. */
+  const YT = location.hostname === 'www.youtube.com'; // anything else (incl. the dev mock page) is YT Music
+  const APP = YT ? 'YouTube' : 'YouTube Music';
 
   /* ------------------------------------------------------------ prefs */
   const PREF_KEY = 'ytmnp:prefs';
@@ -479,6 +484,9 @@ ${PROPS}
   color:#fff;cursor:pointer;display:inline-grid;place-items:center;opacity:.7;transition:opacity .2s,background .2s,border-radius .4s}
 #ytmnp-launch:hover{opacity:1;background:rgba(255,255,255,.1);border-radius:12px}
 #ytmnp-launch svg{width:22px;height:22px;fill:currentColor}
+#ytmnp.np-open.np-ad{opacity:0;pointer-events:none;transition:opacity .6s ease}
+#ytmnp-launch.np-ytp{width:48px;height:48px;margin:0;opacity:.9;flex:none;align-self:center}
+#ytmnp-launch.np-ytp svg{width:24px;height:24px}
 `;
 
   /* ------------------------------------------------------------ state */
@@ -492,9 +500,11 @@ ${PROPS}
     prog: { p: [208, 188, 255], track: [54, 52, 59] },
     shapeRot: 0, waveAmp: 0, wavePhase: 0, cookieAmp: 0.032, shapeFrom: null, shapeT0: 0, shapeStatic: '',
     qBrowsing: false, qProg: 0, hsig: '', burstT0: -1e9, burstRot: 0, lastC: 0, lastD: 0, nextHook: 0, hooking: false, textT: 0,
+    ytLast: null, ytInfo: null, ytHist: [], ytNext: null, ytWaitId: '', ytWaitT: 0, adTimes: null,
   };
   const E = {};
-  const video = () => $('video');
+  const video = () => (YT ? $('#movie_player video') : $('video')); // youtube.com also has hover previews and Shorts
+  const mp = () => W.document.getElementById('movie_player');
 
   /* ------------------------------------------------------------ build UI */
   function build() {
@@ -605,7 +615,7 @@ ${PROPS}
     setTip(E.queueBtn, { label: 'Up next panel', key: 'Q', state: prefs.queue ? 'Shown. Click to hide' : 'Hidden. Click to show' });
     if (!E.fsBtn._tip) setTip(E.fsBtn, { label: 'Fullscreen', state: 'Fill this screen (or double-click anywhere)', key: 'F' });
     if (!E.closeBtn._tip) {
-      setTip(E.closeBtn, { label: 'Close', state: 'Back to YouTube Music', key: 'Esc' });
+      setTip(E.closeBtn, { label: 'Close', state: 'Back to ' + APP, key: 'Esc' });
       setTip(E.prevBtn, { label: 'Previous', key: '←', place: 'above' });
       setTip(E.nextBtn, { label: 'Next', key: '→', place: 'above' });
       setTip(E.play, { label: 'Pause', key: 'Space', place: 'above' });
@@ -637,6 +647,8 @@ ${PROPS}
     S.autoOpenedAt = opts && opts.auto ? Date.now() : 0;
     S.autoReason = opts && opts.auto;
     S.wantAudio = true;
+    // YouTube's own fullscreen player would cover the screen, so take fullscreen over from it
+    if (document.fullscreenElement && document.fullscreenElement !== E.root) E.root.requestFullscreen().catch(() => {});
     E.root.classList.add('np-open');
     document.documentElement.style.overflow = 'hidden';
     hookAudio();
@@ -659,7 +671,8 @@ ${PROPS}
     if (!S.open) return;
     S.open = false;
     hideTip();
-    E.root.classList.remove('np-open', 'np-idle');
+    E.root.classList.remove('np-open', 'np-idle', 'np-ad');
+    S.adOn = false;
     document.documentElement.style.overflow = '';
     cancelAnimationFrame(S.raf);
     S.timers.forEach(clearInterval); S.timers = [];
@@ -799,15 +812,21 @@ ${PROPS}
     if (!host) return;
     (host.querySelector('button') || host).click();
   }
-  const prev = () => clickPB('.previous-button');
-  const next = () => clickPB('.next-button');
-  const playPause = () => clickPB('#play-pause-button');
+  const prev = () => (YT ? ytPrev() : clickPB('.previous-button'));
+  const next = () => (YT ? ytCall('nextVideo') : clickPB('.next-button'));
+  const playPause = () => (YT ? ytPlayPause() : clickPB('#play-pause-button'));
 
   /* Track-relative [current, duration] in seconds.
      YT Music plays songs back to back by loading the next song into the same <video> element, so
      video.currentTime/duration can span two songs. Prefer the player's own per-track API, checked
      against the player bar's progress slider. Fall back to the <video> element only if both are missing. */
   function getTimes() {
+    if (YT && ytAd()) return S.adTimes || [0, 0]; // an ad plays in the same player: hold the song's position
+    const t = trackTimes();
+    if (YT) S.adTimes = t;
+    return t;
+  }
+  function trackTimes() {
     let c = NaN, d = NaN;
     const mp = W.document.getElementById('movie_player');
     try {
@@ -873,6 +892,7 @@ ${PROPS}
   const smallArt = (u) => (u && /googleusercontent\.com/.test(u) ? resizeGoogleImg(u, 96) : u);
 
   function readTrack() {
+    if (YT) return ytTrack();
     const pb = $('ytmusic-player-bar');
     const md = W.navigator.mediaSession && W.navigator.mediaSession.metadata;
     const parts = (txt(pb, '.subtitle .byline') || txt(pb, '.byline'))
@@ -916,7 +936,7 @@ ${PROPS}
      like-status attribute (LIKE / DISLIKE / INDIFFERENT), which doesn't depend on the page language; the two
      buttons are used by position (like first, dislike second). Note: disliking a song makes YT Music skip it. */
   const likeRenderer = () => $('ytmusic-player-bar ytmusic-like-button-renderer');
-  function likeStatus() { const r = likeRenderer(); return r ? r.getAttribute('like-status') || (r.data && r.data.likeStatus) || 'INDIFFERENT' : null; }
+  function likeStatus() { if (YT) return ytLikeStatus(); const r = likeRenderer(); return r ? r.getAttribute('like-status') || (r.data && r.data.likeStatus) || 'INDIFFERENT' : null; }
   function syncRating(pop) {
     const st = likeStatus();
     E.likeBtn.hidden = E.dislikeBtn.hidden = !feat('like') || st == null;
@@ -926,15 +946,15 @@ ${PROPS}
     E.likeBtn.classList.toggle('np-on', liked); E.dislikeBtn.classList.toggle('np-on', disliked);
     setIcon(E.likeBtn, liked ? 'likeOn' : 'likeOff'); setIcon(E.dislikeBtn, disliked ? 'dislikeOn' : 'dislikeOff');
     E.likeBtn.setAttribute('aria-pressed', String(liked)); E.dislikeBtn.setAttribute('aria-pressed', String(disliked));
-    setTip(E.likeBtn, { label: liked ? 'Liked' : 'Like', key: '+', place: 'above', state: liked ? 'In your Liked music. Click to remove' : 'Add to your Liked music' });
-    setTip(E.dislikeBtn, { label: disliked ? 'Disliked' : 'Dislike', key: '-', place: 'above', state: disliked ? 'Click to undo' : 'YouTube Music will skip it and play less like it' });
+    setTip(E.likeBtn, { label: liked ? 'Liked' : 'Like', key: '+', place: 'above', state: liked ? `In your Liked ${YT ? 'videos' : 'music'}. Click to remove` : `Add to your Liked ${YT ? 'videos' : 'music'}` });
+    setTip(E.dislikeBtn, { label: disliked ? 'Disliked' : 'Dislike', key: '-', place: 'above', state: disliked ? 'Click to undo' : YT ? 'Tell YouTube you don\u2019t like it' : 'YouTube Music will skip it and play less like it' });
     if (pop) { const b = pop === 'LIKE' ? E.likeBtn : E.dislikeBtn; b.classList.remove('np-pop'); void b.offsetWidth; b.classList.add('np-pop'); }
   }
   function rate(which) {
-    const r = likeRenderer();
-    const btns = r ? [...r.querySelectorAll('button')] : [];
+    const r = YT ? null : likeRenderer();
+    const btns = YT ? ytLikeBtns() || [] : r ? [...r.querySelectorAll('button')] : [];
     const b = which === 'LIKE' ? btns[0] : btns[1];
-    if (!b) { report('like', false, "Couldn't find YouTube Music's like buttons."); toast("Couldn't do that. YouTube Music may have changed (see the ⚠ button)", 4000); return; }
+    if (!b) { report('like', false, `Couldn't find ${APP}'s like buttons.`); toast(`Couldn't do that. ${APP} may have changed (see the ⚠ button)`, 4000); return; }
     const before = likeStatus();
     b.click();
     if (before !== which) { // optimistic: show the new state and pop right away
@@ -945,7 +965,7 @@ ${PROPS}
       const pb = fake === 'LIKE' ? E.likeBtn : E.dislikeBtn; pb.classList.remove('np-pop'); void pb.offsetWidth; pb.classList.add('np-pop');
     }
     setTimeout(() => {
-      if (likeStatus() === before) report('like', false, "YouTube Music didn't register a like/dislike.");
+      if (likeStatus() === before) report('like', false, `${APP} didn't register a like/dislike.`);
       else report('like', true, '', true);
       S.likeSt = null; syncRating();
     }, 1200);
@@ -953,7 +973,17 @@ ${PROPS}
 
   function refreshTrack(force) {
     syncRating();
+    if (YT && ytAd() !== !!S.adOn) {
+      // Ads: the screen steps aside, so the ad and YouTube's own Skip button (which only takes real clicks) are
+      // there to see, and comes back with the music. In our own fullscreen it stays, holding the song, and says why.
+      S.adOn = ytAd();
+      E.root.classList.toggle('np-ad', S.adOn && document.fullscreenElement !== E.root);
+      if (S.adOn && document.fullscreenElement === E.root) toast('Ad playing. The music continues after it', 600000);
+      else if (!S.adOn) E.toast.classList.remove('show');
+      if (S.adOn) hideTip();
+    }
     const t = readTrack();
+    if (!t) return; // youtube.com: a new video's details are still on their way
     const key = t.title + '|' + t.artist + '|' + t.art;
     if (!force && key === S.trackKey) return;
     const changed = S.trackKey && key !== S.trackKey;
@@ -1163,28 +1193,30 @@ ${PROPS}
 
   /* ------------------------------------------------------------ queue */
   /* YT Music's own Autoplay switch lives in the (hidden) player page's queue tab. */
-  const apToggle = () => $('ytmusic-tab-renderer #automix') || $('#automix');
+  const apToggle = () => (YT ? $('#movie_player .ytp-autonav-toggle-button') : $('ytmusic-tab-renderer #automix') || $('#automix'));
   function autoplayOn() {
     const t = apToggle();
+    if (YT) return !t || t.getAttribute('aria-checked') === 'true';
     if (t) return !!(t.checked || t.getAttribute('aria-pressed') === 'true' || t.getAttribute('aria-checked') === 'true' || t.hasAttribute('checked'));
     const a = $('ytmusic-player-queue #automix-contents');
     return a ? getComputedStyle(a).display !== 'none' : true;
   }
   function toggleAutoplay() {
     const t = apToggle();
-    if (!t) { toast("Couldn't find YouTube Music's Autoplay switch"); return; }
+    if (!t) { toast(`Couldn't find ${APP}'s Autoplay switch`); return; }
     const before = autoplayOn();
-    t.click();
+    (YT ? t.closest('button') || t : t).click();
     setTimeout(() => {
       const now = autoplayOn();
       refreshQueue(true);
-      toast(now === before ? "Autoplay didn't change. Try YouTube Music's own switch" : 'Autoplay ' + (now ? 'on' : 'off'));
+      toast(now === before ? `Autoplay didn't change. Try ${APP}'s own switch` : 'Autoplay ' + (now ? 'on' : 'off'));
     }, 300);
   }
 
   /* Upcoming tracks after the selected one. Suggested (autoplay) tracks live in #automix-contents;
      they are skipped while Autoplay is off, because YT Music won't play them. */
   function readQueue() {
+    if (YT) return ytQueue();
     const ap = autoplayOn();
     const items = $$('ytmusic-player-queue-item').filter((x) => !x.closest('#counterpart-renderer'));
     const sel = items.findIndex((x) => x.hasAttribute('selected'));
@@ -1209,6 +1241,7 @@ ${PROPS}
   // Tracks before the current one (most recent last), i.e. what's been played in this queue.
   // Songs already played (oldest first), followed by the current song (flagged `current`).
   function readHistory() {
+    if (YT) return ytHistory();
     const items = $$('ytmusic-player-queue-item').filter((x) => !x.closest('#counterpart-renderer'));
     const sel = items.findIndex((x) => x.hasAttribute('selected'));
     if (sel < 0) return [];
@@ -1276,7 +1309,7 @@ ${PROPS}
       if (feat('reorder')) acts.push(qbtn('playNext', 'Play next', () => playNext(it), 'Play “' + it.title + '” again right after this song'));
       if (!it.auto && feat('menu')) acts.push(qbtn('remove', 'Remove from queue', () => removeItem(it, row), 'Take “' + it.title + '” out of your queue'));
       if (own) { cls.push('np-drag'); acts.push(qhandle()); }
-      row = queueRow(it, cls, 'Play again', () => { const fresh = readHistory()[k]; if (fresh) clickQueueEl(fresh.el); }, acts);
+      row = queueRow(it, cls, 'Play again', () => { const fresh = readHistory()[k]; if (fresh) (YT ? ytPlay(fresh) : clickQueueEl(fresh.el)); }, acts);
       return row;
     }));
     return true;
@@ -1285,6 +1318,7 @@ ${PROPS}
   function playQueueItem(i) {
     const it = readQueue()[i];
     if (!it) return;
+    if (YT) { ytPlay(it); return; }
     const target = it.el.querySelector('ytmusic-play-button-renderer .content-wrapper') ||
       it.el.querySelector('ytmusic-play-button-renderer') || it.el.querySelector('.song-info') || it.el;
     target.click();
@@ -1322,7 +1356,7 @@ ${PROPS}
       if (i > 0 && (it.auto ? feat('menu') : feat('reorder'))) acts.push(qbtn('playNext', 'Play next', () => playNext(it), (it.auto ? 'Add this suggestion to your queue, right after the current song' : 'Move it to right after the current song')));
       if (!it.auto && feat('menu')) acts.push(qbtn('remove', 'Remove from queue', () => removeItem(it, row), 'Take “' + it.title + '” out of your queue'));
       if (!it.auto && feat('reorder')) { cls.push('np-drag'); acts.push(qhandle()); }
-      const row = queueRow(it, cls, it.auto ? 'Suggested by Autoplay. Play now' : 'Play now. Drag to reorder', () => playQueueItem(i), acts);
+      const row = queueRow(it, cls, it.auto ? 'Suggested by Autoplay. Play now' : feat('reorder') ? 'Play now. Drag to reorder' : 'Play now', () => playQueueItem(i), acts);
       row.style.setProperty('--i', String(i));
       out.push(row);
     });
@@ -1513,13 +1547,235 @@ ${PROPS}
     else if (d.y > r.bottom - edge) E.qscroll.scrollTop += Math.ceil((d.y - (r.bottom - edge)) / 6);
   }
 
+  /* ------------------------------------------------------------ youtube.com
+     Everything comes from the watch player (#movie_player) and its watch-next data, not from the page's layout:
+     - The song: the description's "Music" card (clean title, artist, album and a square cover on
+       yt3.googleusercontent.com). Without one, the video's title minus tags like "(Official Video)", split at
+       "Artist - Title", and the video's thumbnail.
+     - Music or not (auto-open is for music only): that card, the video's Music category, or a "- Topic" channel.
+     - Up next: the playlist / Mix panel, or the one video Autoplay will play next.
+     - Previously played: the playlist panel, or the videos played in this tab.
+     - Previous / Next / Play: the player's own API. An ad holds the screen on the last song. */
+  const ytAd = () => { const p = mp(); return !!(p && p.classList.contains('ad-showing')); };
+  function ytVideoId() { try { const d = mp().getVideoData(); return (d && d.video_id) || ''; } catch (e) { return ''; } }
+  function ytCall(fn) { const p = mp(); if (p && typeof p[fn] === 'function') p[fn](); }
+  function ytPlayPause() { const p = mp(); if (p) (p.getPlayerState() === 1 ? p.pauseVideo() : p.playVideo()); }
+  const ytSignedIn = () => { try { return !!(W.ytcfg && W.ytcfg.get('LOGGED_IN')); } catch (e) { return false; } };
+  // The watch-next data, only once it belongs to the video that's playing (it arrives a moment after the video).
+  function ytWatchNext(id) {
+    try {
+      const wn = mp().getWatchNextResponse();
+      const cur = wn && wn.currentVideoEndpoint && wn.currentVideoEndpoint.watchEndpoint;
+      return cur && cur.videoId === id ? wn : null;
+    } catch (e) { return null; }
+  }
+  const ytThumb = (id) => `https://i.ytimg.com/vi/${id}/mqdefault.jpg`; // 16:9 without black bars; hiRes() asks for maxres
+  const normT = (x) => (x || '').toLowerCase().replace(/\([^)]*\)|\[[^\]]*\]/g, '').replace(/[^\p{L}\p{N}]+/gu, '');
+  function findAll(o, key, out = [], depth = 0) {
+    if (!o || typeof o !== 'object' || depth > 60) return out;
+    if (Array.isArray(o)) { for (const x of o) findAll(x, key, out, depth + 1); return out; }
+    for (const k in o) { if (k === key) out.push(o[k]); else findAll(o[k], key, out, depth + 1); }
+    return out;
+  }
+  // The "Music" section lists each song used in the video. One card, or the one named in the video's title, is this song.
+  function ytMusicCard(wn, videoTitle) {
+    const cards = [], seen = new Set();
+    for (const c of findAll(wn, 'videoAttributeViewModel')) {
+      if (!c || c.orientation !== 'VIDEO_ATTRIBUTE_ORIENTATION_HORIZONTAL' || c.imageStyle !== 'VIDEO_ATTRIBUTE_IMAGE_STYLE_SQUARE' || !c.title || !c.subtitle) continue;
+      const k = c.title + '\u0001' + c.subtitle;
+      if (!seen.has(k)) { seen.add(k); cards.push(c); }
+    }
+    if (cards.length === 1) return cards[0];
+    const vt = normT(videoTitle);
+    return cards.find((c) => normT(c.title) && vt.includes(normT(c.title))) || null;
+  }
+  const VIDEO_TAGS = /\s*[([【]([^)\]】]*?(official|video|audio|lyrics?|visuali[sz]er|remaster(ed)?|\bhd\b|\bhq\b|\b4k\b|\bmv\b|m\/v)[^)\]】]*)[)\]】]/gi;
+  function ytParseTitle(title, channel) {
+    const t = title.replace(VIDEO_TAGS, '').replace(/\s*\|.*$/, '').trim() || title;
+    const m = t.match(/^(.+?)\s+[-–—]\s+(.+)$/);
+    if (m) return { artist: m[1].trim(), title: m[2].trim().replace(/^["“](.*)["”]$/, '$1') };
+    return { artist: channel.replace(/\s*-\s*Topic$/i, '').replace(/VEVO$/i, '').trim(), title: t };
+  }
+  function ytTrack() {
+    const p = mp();
+    if (!p || ytAd()) return S.ytLast;
+    const id = ytVideoId();
+    if (!id) return S.ytLast;
+    if (S.ytInfo && S.ytInfo.id === id) return ytSettle(S.ytInfo.track);
+    const wn = ytWatchNext(id);
+    if (!wn) { // give the page's data a moment, so a new video doesn't show its raw title first
+      if (S.ytWaitId !== id) { S.ytWaitId = id; S.ytWaitT = Date.now(); }
+      if (Date.now() - S.ytWaitT < 2500) return S.ytLast;
+    }
+    let vd = {}, pr = null;
+    try { vd = p.getVideoData() || {}; pr = p.getPlayerResponse(); } catch (e) { /* ignore */ }
+    const md = W.navigator.mediaSession && W.navigator.mediaSession.metadata;
+    const vtitle = vd.title || (md && md.title) || '';
+    const channel = vd.author || (md && md.artist) || '';
+    if (!vtitle) return S.ytLast;
+    const card = wn && ytMusicCard(wn, vtitle);
+    const mf = pr && pr.microformat && pr.microformat.playerMicroformatRenderer;
+    const topic = /\s-\sTopic$/.test(channel);
+    const music = !!card || topic || !!(mf && mf.category === 'Music');
+    let t;
+    if (card) {
+      const src = card.image && card.image.sources && card.image.sources[0];
+      t = { title: card.title, artist: card.subtitle, album: (card.secondarySubtitle && card.secondarySubtitle.content) || '', year: '', art: (src && src.url) || ytThumb(id) };
+    } else if (music) t = { ...ytParseTitle(vtitle, channel), album: '', year: '', art: ytThumb(id) };
+    else t = { title: vtitle, artist: channel, album: '', year: '', art: ytThumb(id) }; // not a song: as YouTube shows it
+    t.id = id;
+    t.music = music;
+    t.still = topic; // an auto-generated "Topic" upload is the cover on screen, not a video
+    if (wn) S.ytInfo = { id, track: t };
+    return ytSettle(t);
+  }
+  // Keeps this tab's own history: each new video pushes the last one; going back to it pops it again.
+  function ytSettle(t) {
+    const last = S.ytLast;
+    if (last && last.id !== t.id) {
+      const h = S.ytHist;
+      if (h.length && h[h.length - 1].id === t.id) h.pop();
+      else { h.push(last); if (h.length > 30) h.shift(); }
+    }
+    S.ytLast = t;
+    return t;
+  }
+  // The playlist (or Mix) panel's rows, when something is played from one.
+  function ytPanelRows() {
+    let id = '';
+    try { id = mp().getPlaylistId() || ''; } catch (e) { /* ignore */ }
+    if (!id) return [];
+    const panel = $$('ytd-playlist-panel-renderer#playlist').find((x) => x.querySelector('ytd-playlist-panel-video-renderer[selected]'));
+    return panel ? $$('#items > ytd-playlist-panel-video-renderer', panel) : [];
+  }
+  // While music plays, queue rows read like songs too: "Toto - Africa (Official HD Video)" by TOTO becomes "Africa" by Toto.
+  function ytRowText(title, channel) {
+    if (!(S.ytLast && S.ytLast.music)) return { title, by: channel };
+    const t = ytParseTitle(title, channel);
+    return { title: t.title, by: t.artist };
+  }
+  function ytRow(el) {
+    const d = el.data || (el.__data && el.__data.data) || {};
+    const id = d.videoId || '';
+    const dur = (d.lengthText && d.lengthText.simpleText) || txt(el, 'badge-shape') || txt(el, 'ytd-thumbnail-overlay-time-status-renderer');
+    return { el, id, auto: false, ...ytRowText(txt(el, '#video-title'), txt(el, '#byline')), dur, img: id ? ytThumb(id) : queueThumb(el) };
+  }
+  // The single video Autoplay will play next (when not in a playlist), from the watch-next data.
+  function ytAutoplayNext() {
+    const id = ytVideoId(), wn = ytWatchNext(id);
+    if (!wn) return null;
+    if (S.ytNext && S.ytNext.for === id) return S.ytNext.it;
+    let it = null;
+    try {
+      const res = wn.contents.twoColumnWatchNextResults;
+      const nid = res.autoplay.autoplay.sets[0].autoplayVideo.watchEndpoint.videoId;
+      const lk = findAll(res.secondaryResults, 'lockupViewModel').find((l) => l.contentId === nid);
+      const cv = !lk && findAll(res.secondaryResults, 'compactVideoRenderer').find((c) => c.videoId === nid);
+      let title = '', by = '', dur = '';
+      if (lk) {
+        const m = lk.metadata.lockupMetadataViewModel;
+        title = m.title.content;
+        try { by = m.metadata.contentMetadataViewModel.metadataRows[0].metadataParts[0].text.content; } catch (e) { /* ignore */ }
+        dur = (findAll(lk.contentImage, 'thumbnailBadgeViewModel')[0] || {}).text || '';
+      } else if (cv) {
+        title = cv.title.simpleText || '';
+        by = (cv.shortBylineText && cv.shortBylineText.runs[0].text) || '';
+        dur = (cv.lengthText && cv.lengthText.simpleText) || '';
+      }
+      if (title) it = { el: null, id: nid, auto: true, ...ytRowText(title, by), dur, img: ytThumb(nid) };
+    } catch (e) { it = null; }
+    S.ytNext = { for: id, it };
+    return it;
+  }
+  function ytQueue() {
+    const rows = ytPanelRows();
+    if (rows.length) {
+      const sel = rows.findIndex((r) => r.hasAttribute('selected'));
+      return rows.slice(sel + 1, sel + 15).map(ytRow);
+    }
+    const ap = autoplayOn() && ytAutoplayNext();
+    return ap ? [ap] : [];
+  }
+  function ytHistory() {
+    const rows = ytPanelRows();
+    if (rows.length) {
+      const sel = rows.findIndex((r) => r.hasAttribute('selected'));
+      if (sel < 0) return [];
+      return rows.slice(Math.max(0, sel - 30), sel + 1).map((el, k, arr) => ({ ...ytRow(el), current: k === arr.length - 1 }));
+    }
+    const cur = S.ytLast;
+    if (!cur) return [];
+    const item = (t, current) => ({ el: null, id: t.id, auto: false, title: t.title, by: t.artist, dur: '', img: t.art, current });
+    return S.ytHist.slice(-30).map((t) => item(t, false)).concat([item(cur, true)]);
+  }
+  // Opens a video the way YouTube's own links do (no page reload).
+  function ytNavigate(id) {
+    const app = $('ytd-app');
+    if (!app) { location.href = '/watch?v=' + id; return; }
+    app.dispatchEvent(new CustomEvent('yt-navigate', { bubbles: true, composed: true, detail: { endpoint: {
+      commandMetadata: { webCommandMetadata: { url: '/watch?v=' + id, webPageType: 'WEB_PAGE_TYPE_WATCH', rootVe: 3832 } },
+      watchEndpoint: { videoId: id } } } }));
+  }
+  function ytPlay(it) {
+    if (it.el) { (it.el.querySelector('a#wc-endpoint') || it.el.querySelector('a') || it.el).click(); return; }
+    if (it.auto) { ytCall('nextVideo'); return; }
+    if (it.id) ytNavigate(it.id);
+  }
+  // Previous: restart the song if it's past 3 s, else the playlist's previous song, else the one played before in this tab.
+  function ytPrev() {
+    const p = mp();
+    if (!p) return;
+    const rows = ytPanelRows();
+    if (getTimes()[0] > 3) p.seekTo(0, true);
+    else if (rows.findIndex((r) => r.hasAttribute('selected')) > 0) p.previousVideo();
+    else if (S.ytHist.length) ytNavigate(S.ytHist[S.ytHist.length - 1].id);
+    else p.seekTo(0, true);
+  }
+  // Thumbs: the watch page's like / dislike buttons (aria-pressed). Hidden when signed out (they only ask you to sign in).
+  function ytLikeBtns() {
+    if (!ytSignedIn()) return null;
+    const m = $('ytd-watch-metadata');
+    const l = m && m.querySelector('like-button-view-model button'), d = m && m.querySelector('dislike-button-view-model button');
+    return l && d ? [l, d] : null;
+  }
+  function ytLikeStatus() {
+    const b = ytLikeBtns();
+    if (!b) return null;
+    return b[0].getAttribute('aria-pressed') === 'true' ? 'LIKE' : b[1].getAttribute('aria-pressed') === 'true' ? 'DISLIKE' : 'INDIFFERENT';
+  }
+  // Launcher: in the player's control bar, next to the fullscreen button.
+  const ytLaunchAnchor = () => $('#movie_player .ytp-right-controls .ytp-fullscreen-button');
+  function ytLauncher() {
+    const anchor = ytLaunchAnchor();
+    let b = document.getElementById('ytmnp-launch');
+    if (!anchor || (b && b.nextElementSibling === anchor)) return;
+    if (b) b.remove();
+    b = h('button', {
+      id: 'ytmnp-launch', class: 'np-ytp', title: 'Now Playing screen  ( \\ )', 'aria-label': 'Open Now Playing screen',
+      onclick: (e) => { e.stopPropagation(); e.preventDefault(); open(); },
+    }, icon('screen'));
+    if (bad().length) b.classList.add('np-badge');
+    anchor.parentElement.insertBefore(b, anchor);
+  }
+  // Follow the song even while the screen is closed: auto-open needs to know it's music, and Previous needs the tab's history.
+  if (YT) setInterval(() => { if (!S.open) ytTrack(); }, 1000);
+
   /* ------------------------------------------------------------ self-check
      Each feature depends on a specific part of YT Music's page. These checks run quietly (on load, on open
      and every 30 s while a song is loaded). A feature is only flagged after failing twice in a row, so brief
      glitches during page changes don't count. Flagged features are switched off individually; everything
      else keeps working. The only signals are a small ⚠ toolbar button, a dot on the launcher icon, and one
      snackbar per session, with a details panel that can open a pre-filled GitHub issue. */
-  const HEALTH = [
+  const HEALTH = YT ? [
+    { id: 'launcher', name: 'Open button in the player', fix: 'Press \\ to open the screen.', test: () => location.pathname !== '/watch' || !!ytLaunchAnchor() },
+    { id: 'track', name: 'Song title and artist', test: () => !!(ytVideoId() && readTrack()) },
+    { id: 'controls', name: 'Play, previous and next', test: () => { const p = mp(); return !!p && ['playVideo', 'pauseVideo', 'nextVideo', 'previousVideo', 'seekTo'].every((f) => typeof p[f] === 'function'); } },
+    { id: 'timing', name: 'Song position and length', test: () => { const p = mp(); return !!(p && typeof p.getDuration === 'function'); } },
+    { id: 'queue', name: 'Up next and Previously played', test: () => { const p = mp(); return !!(p && typeof p.getWatchNextResponse === 'function'); } },
+    { id: 'like', name: 'Like and dislike', fix: 'The thumbs buttons are hidden.', test: () => location.pathname !== '/watch' || !ytSignedIn() || !!ytLikeBtns() },
+    { id: 'autoplay', name: 'Autoplay switch', fix: 'The switch is hidden.', test: () => location.pathname !== '/watch' || !!apToggle() },
+    { id: 'audio', name: 'Visualizer audio', fix: 'The visualizer stays flat; everything else works.', test: () => !S.audioFailed },
+  ] : [
     { id: 'launcher', name: 'Open button in the player bar', fix: 'A floating button is shown instead.',
       test: () => !!($('ytmusic-player-bar .expand-button')) },
     { id: 'track', name: 'Song title and artist', test: () => !!((W.navigator.mediaSession && W.navigator.mediaSession.metadata && W.navigator.mediaSession.metadata.title) || txt($('ytmusic-player-bar'), '.title')) },
@@ -1536,7 +1792,7 @@ ${PROPS}
   ];
   const H = {};
   HEALTH.forEach((c) => { H[c.id] = { ok: true, fails: 0, note: '', rt: false }; });
-  const feat = (id) => H[id].ok;
+  const feat = (id) => !!(H[id] && H[id].ok); // features a site doesn't have (reordering on youtube.com) are simply off
   /* report(id, ok, note): a passive check passes/fails (note empty), or a real action succeeded/failed (note
      given on failure, runtime=true on success). A failure seen during a real action stays flagged until a real
      action succeeds or the user presses "Check again"; passive checks alone can't clear it. */
@@ -1555,7 +1811,7 @@ ${PROPS}
   }
   function runChecks() {
     const v = video();
-    const ready = v && (txt($('ytmusic-player-bar'), '.title') || (W.navigator.mediaSession && W.navigator.mediaSession.metadata));
+    const ready = v && (YT ? ytVideoId() && !ytAd() : txt($('ytmusic-player-bar'), '.title') || (W.navigator.mediaSession && W.navigator.mediaSession.metadata));
     for (const c of HEALTH) {
       if (!ready && c.id !== 'launcher') continue;
       if (c.id === 'audio' && !S.hookedVideo) continue;
@@ -1576,20 +1832,20 @@ ${PROPS}
     E.root.querySelector('.np-ap').style.display = feat('autoplay') ? '' : 'none';
     if (n && !S.healthToasted && S.open) {
       S.healthToasted = true;
-      toast('YouTube Music changed something, so ' + (n === 1 ? 'one feature is' : n + ' features are') + ' paused. Details under ⚠', 5000);
+      toast(APP + ' changed something, so ' + (n === 1 ? 'one feature is' : n + ' features are') + ' paused. Details under ⚠', 5000);
     }
   }
   function renderHealth() {
     const b = bad();
     E.healthBtn.hidden = !b.length;
-    setTip(E.healthBtn, { label: 'Feature status', state: b.length ? b.length + (b.length === 1 ? ' feature' : ' features') + ' paused after a YouTube Music change. Click for details' : 'All features working' });
+    setTip(E.healthBtn, { label: 'Feature status', state: b.length ? b.length + (b.length === 1 ? ' feature' : ' features') + ' paused after a ' + APP + ' change. Click for details' : 'All features working' });
     E.hpanel.replaceChildren(
       h('h3', { class: 'np-htitle', text: b.length ? 'Some features are paused' : 'Everything is working' }),
-      h('p', { class: 'np-hsub', text: b.length ? 'YouTube Music changed part of its page that these features rely on, so they’re switched off for now. Everything else keeps working.' : 'All checks passed.' }),
+      h('p', { class: 'np-hsub', text: b.length ? APP + ' changed part of its page that these features rely on, so they’re switched off for now. Everything else keeps working.' : 'All checks passed.' }),
       ...HEALTH.map((c) => {
         const st = H[c.id];
         return h('div', { class: 'np-hrow' + (st.ok ? '' : ' bad') }, icon(st.ok ? 'ok' : 'warn'),
-          h('div', null, h('b', { text: c.name }), !st.ok ? h('small', { text: [st.note, c.fix].filter(Boolean).join(' ') || 'Couldn\u2019t find what this needs on YouTube Music\u2019s page.' }) : null));
+          h('div', null, h('b', { text: c.name }), !st.ok ? h('small', { text: [st.note, c.fix].filter(Boolean).join(' ') || 'Couldn\u2019t find what this needs on ' + APP + '\u2019s page.' }) : null));
       }),
       h('div', { class: 'np-hbtns' },
         h('button', { class: 'np-tbtn', onclick: () => {
@@ -1677,9 +1933,13 @@ ${PROPS}
     if (S.open || !prefs.autoOpen || document.visibilityState !== 'visible') return;
     const v = video();
     if (!v || v.paused) return;
+    // youtube.com: music only, never over an ad or YouTube's own fullscreen player. Sitting still in front
+    // of a music video usually means watching it, so "idle" only counts for songs with a still picture.
+    const yt = YT && ytTrack();
+    if (YT && (!yt || !yt.music || ytAd() || document.fullscreenElement)) return;
     const now = Date.now();
     if (!document.hasFocus() && awaySince && now - awaySince >= prefs.awaySec * 1000) open({ auto: 'away' });
-    else if (now - lastActivity >= prefs.autoMin * 60000) open({ auto: 'idle' });
+    else if (now - lastActivity >= prefs.autoMin * 60000 && (!YT || yt.still)) open({ auto: 'idle' });
   }, 1000);
   if (typeof GM_registerMenuCommand === 'function') {
     try {
@@ -1723,7 +1983,11 @@ ${PROPS}
   }
 
   /* ------------------------------------------------------------ render loop */
-  const fmt = (s) => { s = Math.max(0, Math.floor(s)); const m = Math.floor(s / 60); return m + ':' + String(s % 60).padStart(2, '0'); };
+  const fmt = (s) => {
+    s = Math.max(0, Math.floor(s));
+    const hh = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, ss = String(s % 60).padStart(2, '0');
+    return hh ? hh + ':' + String(m).padStart(2, '0') + ':' + ss : m + ':' + ss; // long YouTube mixes run for hours
+  };
   const rgb = (c, a) => `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${a})`;
 
   function frame() {
@@ -1927,6 +2191,7 @@ ${PROPS}
       if (!typing && e.key === '\\') { e.preventDefault(); e.stopImmediatePropagation(); open(); }
       return;
     }
+    if (E.root.classList.contains('np-ad') && e.key !== 'Escape' && e.key !== '\\') return;
     let handled = true;
     switch (e.key) {
       case 'Escape': if (E.hpanel.classList.contains('show')) E.hpanel.classList.remove('show'); else close(); break;
@@ -1951,6 +2216,7 @@ ${PROPS}
   // Launcher icon next to the player bar's expand arrow; if YT Music moves that, a small floating button appears instead.
   const launcherBorn = Date.now();
   function ensureLauncher() {
+    if (YT) { ytLauncher(); return; }
     const anchor = $('ytmusic-player-bar .right-controls-buttons .expand-button') || $('ytmusic-player-bar .expand-button');
     let b = document.getElementById('ytmnp-launch');
     if (b && (b.classList.contains('np-float') ? !anchor : true)) return;

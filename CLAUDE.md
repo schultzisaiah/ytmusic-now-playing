@@ -4,10 +4,11 @@ Everything here is for people (and AI assistants) working on the script. The REA
 
 ## What this is
 
-One Tampermonkey userscript, `ytmusic-now-playing.user.js` (~2,000 lines, no build step), that adds a full-screen "now playing" screen to `music.youtube.com`: Material 3 Expressive styling, colors from the album art, a spectrum analyzer, an editable queue, and screen-saver behavior (auto-open, ambient idle state, burn-in drift).
+One Tampermonkey userscript, `ytmusic-now-playing.user.js` (~2,300 lines, no build step), that adds a full-screen "now playing" screen to `music.youtube.com`, and to `www.youtube.com` for whatever plays in the watch player (see "youtube.com" below): Material 3 Expressive styling, colors from the album art, a spectrum analyzer, an editable queue, and screen-saver behavior (auto-open, ambient idle state, burn-in drift).
 
 - **Distribution:** users install from the raw GitHub URL. The `@updateURL` / `@downloadURL` headers point at `main`, so **every push to `main` with a bumped `@version` is a release**. Tampermonkey compares versions, so always bump `@version` (semver-ish: patch for fixes and tweaks, minor for features).
 - **Identity:** keep `@name` and `@namespace` (`ytm-now-playing`) unchanged, or Tampermonkey treats it as a different script and users end up with two.
+- **Sites:** `@match` covers `music.youtube.com` and `www.youtube.com`.
 - **Grants:** `GM_xmlhttpRequest` (fetching cover images for color extraction, since the image hosts send no CORS headers), `unsafeWindow` (the page's `movie_player` API), `GM_registerMenuCommand` (menu items). `@connect` covers `googleusercontent.com` and `ytimg.com`.
 
 ## Code map (sections in the script, top to bottom)
@@ -29,6 +30,7 @@ One Tampermonkey userscript, `ytmusic-now-playing.user.js` (~2,000 lines, no bui
 | audio | Web Audio analyser hook (gesture-safe) |
 | auto-open | Switch-away and idle triggers; Tampermonkey menu commands |
 | render loop | Per-frame: timers, palette lerp, visualizer, wavy progress, cover shape |
+| youtube.com | Everything site-specific for `www.youtube.com` (`yt*` functions); the rest of the script branches on `YT` |
 | keyboard / launcher | Shortcuts; the player-bar launcher button (with floating fallback) |
 
 ## How it hooks into YouTube Music (the fragile part)
@@ -53,6 +55,28 @@ All of these were verified on the live site in Dec 2026. When something breaks a
 - **Trusted Types:** YT Music enforces them, so **never use `innerHTML`**. Build DOM with `h()` / `createElementNS`.
 - **Fonts:** `fonts.googleapis.com` stylesheets and gstatic font files load fine (Google Sans Flex with the `ROND` axis).
 - **No `beforeunload` from us:** the "Leave site?" prompt on refresh while playing is YT Music's own.
+
+## youtube.com
+
+`YT` is true only on `www.youtube.com` (the dev mock page runs as YT Music). Hooks, verified Dec 2026, logged out:
+
+| Need | Source | Notes |
+|---|---|---|
+| Song | `#movie_player.getWatchNextResponse()`: the description's Music card, a `videoAttributeViewModel` (horizontal, square image) | `title` / `subtitle` (artist) / `secondarySubtitle.content` (album) / `image.sources[0].url` (square cover on `yt3.googleusercontent.com`, takes the same size suffix). Several cards: use the one named in the video title. Search the whole response, once per video |
+| Matching data | `getWatchNextResponse().currentVideoEndpoint.watchEndpoint.videoId` must equal `getVideoData().video_id` | The response arrives ~1 s after the video changes. `ytTrack()` waits up to 2.5 s rather than flash the raw title |
+| No Music card | `getVideoData().title` / `.author`; `ytParseTitle()` drops "(Official Video)"-style tags and splits `Artist - Title` | Only for music (card, category `Music` from `getPlayerResponse().microformat`, or a `- Topic` channel); other videos keep their title, with the channel as artist. Art: `i.ytimg.com/vi/ID/mqdefault.jpg` (no letterbox bars, unlike `hqdefault`) |
+| Transport / time | `movie_player`: `playVideo` / `pauseVideo` / `nextVideo` / `previousVideo` / `seekTo`, `getCurrentTime` / `getDuration` | Previous = restart past 3 s, else the playlist's previous, else the video played before in this tab (`S.ytHist`) |
+| Queue | `ytd-playlist-panel-renderer#playlist` rows (`selected` attribute) when `getPlaylistId()`; otherwise the one Autoplay video, `contents.twoColumnWatchNextResults.autoplay.autoplay.sets[0]`, with details from the matching `lockupViewModel` | Rows play by clicking their `a#wc-endpoint`. No reorder / remove / play next here (`reorder` and `menu` aren't in `HEALTH` on YouTube, so `feat()` is false) |
+| Open a video | `CustomEvent('yt-navigate', {detail: {endpoint: {commandMetadata…, watchEndpoint: {videoId}}}})` on `ytd-app` | YouTube's own SPA navigation, no reload |
+| Likes | `ytd-watch-metadata like-button-view-model button` / `dislike-button-view-model button`, `aria-pressed` | Hidden when signed out (`ytcfg.get('LOGGED_IN')`): the buttons only ask you to sign in |
+| Autoplay | `#movie_player .ytp-autonav-toggle-button` `aria-checked`; click its parent `button` | |
+| Launcher | Before `#movie_player .ytp-right-controls .ytp-fullscreen-button` | |
+| Ads | `#movie_player.ad-showing` | The screen fades out (`np-ad`) so the ad and **Skip** are visible: Skip ignores script clicks, so don't try. Track and times hold meanwhile |
+
+- **`$('video')` is wrong here:** hover previews and Shorts have their own. Use `#movie_player video`.
+- **Auto-open is music only** and never over an ad or YouTube's fullscreen player. The idle trigger only counts for `- Topic` uploads (a still cover): sitting still in front of a music video usually means watching it.
+- **Opening over YouTube's fullscreen player** moves fullscreen to `#ytmnp`, or the player would cover it.
+- **Testing:** there's no mock for youtube.com. Use headless Chrome via Playwright against the live site (`bypass_csp=True` to `add_script_tag` the script; wait ~15 s for the page). Logged out, ads are frequent: Playwright's `page.click()` on `.ytp-skip-ad-button` is a trusted click, and works through the faded screen.
 
 ## Gotchas we've hit
 
