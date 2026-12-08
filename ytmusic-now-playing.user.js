@@ -153,6 +153,9 @@ ${PROPS}
 #ytmnp .np-deco.a path{fill:var(--pc)}
 #ytmnp .np-deco.b{width:62vh;height:62vh;right:-16vh;top:-24vh;opacity:.32;animation:ytmnp-spin 200s linear infinite reverse}
 #ytmnp .np-deco.b path{fill:var(--tc)}
+/* widescreen (wider than 16:10: cover left, text right): the Flower balances the cover from the bottom-right
+   and a smaller Cookie tucks into the top-left, clear of the cover. Up to 16:10 (stacked player) keeps the corners above. */
+@media (min-aspect-ratio:1601/1000){#ytmnp .np-deco.a{left:auto;right:-30vh}#ytmnp .np-deco.b{right:auto;left:-20vh;top:-22vh;width:44vh;height:44vh}}
 @keyframes ytmnp-spin{to{transform:rotate(360deg)}}
 #ytmnp .np-shade{position:absolute;inset:0;pointer-events:none;background:linear-gradient(to top,rgba(0,0,0,.45),rgba(0,0,0,0) 40%)}
 
