@@ -52,11 +52,10 @@ The output-mix visualizer is shared by every app on the device. If another app a
 
 Like/dislike are matched on the custom action's id and label; a label starting with "Remove …" counts as active (Mock Music's convention). YouTube on the Streamer offers no such actions, so the thumbs stay hidden there.
 
-The font is converted locally from the web harness's copy (needs `fonttools` and `brotli`):
+The font (and Mock Music's assets) come from one script (needs `numpy`, `Pillow`, `npm`, and `fonttools` + `brotli` for the font):
 
 ```sh
-python3 dev/make_assets.py
-python3 -c "from fontTools.ttLib import TTFont; f=TTFont('dev/mock/gsf.woff2'); f.flavor=None; f.save('android-tv/app/fonts/gsf.ttf')"
+python3 android-tv/tools/make_assets.py
 ```
 
 Build needs compileSdk 37.1 (Compose 1.13 / Material 3 1.5); `targetSdk` stays 36.
@@ -91,7 +90,7 @@ Measure with `dumpsys gfxinfo dev.ytmnp.tv` and use "Total frames" (framestats k
 
 ## `mockplayer/`: Mock Music, a stand-in for YT Music
 
-YouTube won't run on the emulator, so this app plays YT Music's part, the way `dev/mock/index.html` does for the userscript. It publishes an ordinary media session with the made-up songs and covers and plays the 104-bpm loop. It needs `python3 dev/make_assets.py` first, because its assets come from `dev/mock` (git-ignored).
+YouTube won't run on the emulator, so this app plays YT Music's part, the way `dev/mock/index.html` does for the userscript. It publishes an ordinary media session with the made-up songs and covers and plays the 104-bpm loop. It needs `python3 android-tv/tools/make_assets.py` first, because its assets come from `mockplayer/mock-assets` (git-ignored).
 
 ```sh
 adb shell am start-foreground-service -n dev.ytmnp.mockplayer/.PlayerService -a play   # or pause · next · prev · stop

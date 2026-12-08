@@ -1,4 +1,0 @@
-dev.ytmnp.mockplayer
-drawable banner
-drawable thumb_down
-drawable thumb_up
