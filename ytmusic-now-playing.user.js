@@ -7,7 +7,7 @@
 // @downloadURL  https://raw.githubusercontent.com/schultzisaiah/ytmusic-now-playing/main/ytmusic-now-playing.user.js
 // @updateURL    https://raw.githubusercontent.com/schultzisaiah/ytmusic-now-playing/main/ytmusic-now-playing.user.js
 // @license      MIT
-// @version      3.11.1
+// @version      3.11.2
 // @description  A full-screen, album-art-driven "now playing" screen for YouTube Music (and music on YouTube) in a Material 3 Expressive style: dynamic color from the cover, shape-morphing controls, wavy progress, spectrum analyzer and up-next queue. Press \ or click the monitor icon in the player bar.
 // @match        https://music.youtube.com/*
 // @match        https://www.youtube.com/*
@@ -1216,12 +1216,13 @@ ${PROPS}
   function scheme(cols) {
     const [h1, s1] = rgb2hsl(...cols[0]);
     const chroma = s1 < 0.1 ? s1 : clamp(s1, 0.45, 0.9);
-    // tertiary: another cover color if its hue is distinct enough, otherwise a 60° rotation
-    let h3 = (h1 + 1 / 6) % 1, c3 = chroma;
+    // tertiary: another cover color with a distinct hue that you can actually see (chroma, not HSL saturation,
+    // which is high for a near-black navy); otherwise the primary's own hue, quieter. Never a made-up hue.
+    let h3 = h1, c3 = chroma * 0.5;
     for (const c of cols.slice(1)) {
-      const [hh, ss] = rgb2hsl(...c);
+      const [hh, ss, ll] = rgb2hsl(...c);
       const dh = Math.min(Math.abs(hh - h1), 1 - Math.abs(hh - h1));
-      if (ss > 0.15 && dh > 0.07) { h3 = hh; c3 = clamp(ss, 0.4, 0.85); break; }
+      if (ss * (1 - Math.abs(2 * ll - 1)) >= 0.16 && dh > 0.07) { h3 = hh; c3 = clamp(ss, 0.4, 0.85); break; }
     }
     const T = (hh, cc, t) => hsl2rgb(hh, cc, t / 100);
     const n = chroma * 0.16, nv = chroma * 0.22;
