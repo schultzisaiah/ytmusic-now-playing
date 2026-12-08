@@ -51,7 +51,7 @@ It's a single userscript. There's nothing to sign up for, no server, and no trac
 1. **Get Tampermonkey** for [Chrome](https://chromewebstore.google.com/detail/tampermonkey/dhdgffkkebhmkfjojejmpbldmpobfkfo), [Edge](https://microsoftedge.microsoft.com/addons/detail/tampermonkey/iikmkjmpaadaobahmlepeloendndfphd) or [Firefox](https://addons.mozilla.org/firefox/addon/tampermonkey/).
    On Chrome, open `chrome://extensions`, click **Details** under Tampermonkey and turn on **Allow User Scripts**.
 2. **[Install Now Playing →](https://raw.githubusercontent.com/schultzisaiah/ytmusic-now-playing/main/ytmusic-now-playing.user.js)** and click **Install** on the page that opens.
-3. **Open [music.youtube.com](https://music.youtube.com)**, play something, and click the new **monitor icon** in the player bar, or press <kbd>\</kbd>.
+3. **Open [music.youtube.com](https://music.youtube.com)**, play something, and click the new **monitor icon** in the player bar, or press <kbd>&#92;</kbd>.
 
 Updates arrive automatically through Tampermonkey.
 
@@ -67,7 +67,7 @@ Move the mouse to bring up the controls; leave it still for a few seconds and th
 
 | Key | Action | | Key | Action |
 |:---:|---|---|:---:|---|
-| <kbd>\</kbd> | Open / close | | <kbd>V</kbd> | Visualizer: bars → wave → off |
+| <kbd>&#92;</kbd> | Open / close | | <kbd>V</kbd> | Visualizer: bars → wave → off |
 | <kbd>Space</kbd> | Play / pause | | <kbd>S</kbd> | Cover shape: cookie → rounded → circle |
 | <kbd>←</kbd> <kbd>→</kbd> | Previous / next song | | <kbd>Q</kbd> | Show / hide the queue |
 | <kbd>+</kbd> <kbd>-</kbd> | Like / dislike | | <kbd>A</kbd> | Autoplay on / off |
