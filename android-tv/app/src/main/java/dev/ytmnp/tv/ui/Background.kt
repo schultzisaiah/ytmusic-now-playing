@@ -29,6 +29,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asAndroidPath
 import androidx.compose.runtime.produceState
@@ -122,9 +123,9 @@ private fun backdropMatrix(tint: Color): ColorMatrix = ColorMatrix().apply {
  * covering the web's oversized -12% inset so it can drift.
  *
  * On the Streamer's GPU each full-screen blended layer cost ~7 fps, so the background
- * is a single opaque quad. TV departures from the web: no Material shapes (.np-deco;
- * they could no longer spin cheaply, and static they added nothing), and the shade
- * drifts with the cover (slowly, 60 s per swing).
+ * is a single opaque quad. The spinning Material shapes are drawn separately on top
+ * ([SpinningShapes]). TV departure from the web: the shade drifts with the cover
+ * (slowly, 60 s per swing).
  */
 fun bakeBackground(backdrop: ImageBitmap, screenW: Int, screenH: Int): ImageBitmap {
     val k = 0.5f
@@ -206,7 +207,57 @@ fun Background(backdrop: ImageBitmap?, popKey: Int, c: Scheme, origin: Offset) {
             else if (sweeping) { drawBaked(prev); drawSweep(img, origin, sweep.value) }
             else { drawBaked(prev); drawBaked(img, alpha = (sweep.value / 1.35f).coerceIn(0f, 1f)) }
         }
+        if (Perf.on(Perf.MOTION)) SpinningShapes(c)
     }
+}
+
+/**
+ * .np-deco: the two slowly spinning Material shapes, a 9-lobe one in the primary
+ * container color (95vh, bottom-left, 150 s per turn) and a 4-lobe one in the tertiary
+ * container color (62vh, top-right, 200 s per turn, the other way).
+ *
+ * Cheap on a weak TV GPU: each shape is baked once as a white half-resolution mask only
+ * as big as itself, then drawn tinted with the current colors (so color transitions cost
+ * nothing) and rotated as a textured quad. The earlier version baked them into a
+ * full-screen layer, which blended every pixel of the screen.
+ */
+@Composable
+private fun SpinningShapes(c: Scheme) {
+    val spin = rememberInfiniteTransition(label = "deco")
+    val a by spin.animateFloat(0f, 360f, infiniteRepeatable(tween(150_000, easing = androidx.compose.animation.core.LinearEasing)), label = "a")
+    val b by spin.animateFloat(360f, 0f, infiniteRepeatable(tween(200_000, easing = androidx.compose.animation.core.LinearEasing)), label = "b")
+    val masks = remember { HashMap<Pair<Int, Int>, ImageBitmap>() } // (lobes, side px) → mask
+    Canvas(Modifier.fillMaxSize()) {
+        val vh = size.height / 100f
+        fun shape(lobes: Int, amp: Float, side: Float, topLeft: Offset, deg: Float, color: Color) {
+            val px = (side / 2).roundToInt().coerceAtLeast(8) // half resolution: soft shapes at 32–42% alpha
+            val mask = masks.getOrPut(lobes to px) { blobMask(lobes, amp, px) }
+            rotate(deg, pivot = Offset(topLeft.x + side / 2, topLeft.y + side / 2)) {
+                drawImage(mask, dstOffset = IntOffset(topLeft.x.roundToInt(), topLeft.y.roundToInt()),
+                    dstSize = IntSize(side.roundToInt(), side.roundToInt()),
+                    colorFilter = ColorFilter.tint(color, BlendMode.SrcIn), filterQuality = FilterQuality.Low)
+            }
+        }
+        // .np-deco.a: 95vh, left −30vh, bottom −42vh, pc @ .42, 9 lobes
+        shape(9, 0.07f, 95 * vh, Offset(-30 * vh, size.height + 42 * vh - 95 * vh), a, c.pc.copy(alpha = 0.42f))
+        // .np-deco.b: 62vh, right −16vh, top −24vh, tc @ .32, 4 lobes
+        shape(4, 0.16f, 62 * vh, Offset(size.width + 16 * vh - 62 * vh, -24 * vh), b, c.tc.copy(alpha = 0.32f))
+    }
+}
+
+/** The userscript's polar blob, r = 1 − amp + amp·cos(lobes·θ), as a white mask of [px]×[px]. */
+private fun blobMask(lobes: Int, amp: Float, px: Int): ImageBitmap {
+    val bmp = android.graphics.Bitmap.createBitmap(px, px, android.graphics.Bitmap.Config.ARGB_8888)
+    val path = android.graphics.Path()
+    for (i in 0 until 200) {
+        val t = i / 200f * 2 * PI.toFloat()
+        val r = 1 - amp + amp * cos(lobes * t)
+        val x = px * (0.5f + 0.5f * r * cos(t)); val y = px * (0.5f + 0.5f * r * sin(t))
+        if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+    }
+    path.close()
+    android.graphics.Canvas(bmp).drawPath(path, android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.WHITE })
+    return bmp.asImageBitmap()
 }
 
 /** The baked background over the screen plus the 12% inset on every side. */
