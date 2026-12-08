@@ -210,8 +210,8 @@ fun Background(backdrop: ImageBitmap?, popKey: Int, c: Scheme, origin: Offset) {
 }
 
 /**
- * .np-deco: two slowly spinning Material 3 Expressive shapes, a 9-sided Cookie in the
- * primary container color (95vh, bottom-left, 150 s per turn) and a 4-leaf Clover in the
+ * .np-deco: two slowly spinning Material 3 Expressive shapes, a Flower in the
+ * primary container color (95vh, bottom-left, 150 s per turn) and a 6-sided Cookie in the
  * tertiary container color (62vh, top-right, 200 s per turn the other way). The web
  * version draws the same outlines (exported from these, see [decoOutlines]).
  *
@@ -236,22 +236,22 @@ private fun SpinningShapes(c: Scheme) {
                     colorFilter = ColorFilter.tint(color, BlendMode.SrcIn), filterQuality = FilterQuality.Low)
             }
         }
-        // .np-deco.a: 95vh, left −30vh, bottom −42vh, pc @ .42 (9-sided Cookie)
+        // .np-deco.a: 95vh, left −30vh, bottom −42vh, pc @ .42 (Flower)
         shape(0, 95 * vh, Offset(-30 * vh, size.height + 42 * vh - 95 * vh), a, c.pc.copy(alpha = 0.42f))
-        // .np-deco.b: 62vh, right −16vh, top −24vh, tc @ .32 (4-leaf Clover)
+        // .np-deco.b: 62vh, right −16vh, top −24vh, tc @ .32 (6-sided Cookie)
         shape(1, 62 * vh, Offset(size.width + 16 * vh - 62 * vh, -24 * vh), b, c.tc.copy(alpha = 0.32f))
     }
 }
 
 /**
  * The decoration outlines as points in a unit square, from Compose's official
- * MaterialShapes (Cookie9Sided, Clover4Leaf): sampled evenly along each outline and fitted
+ * MaterialShapes (Flower, Cookie6Sided): sampled evenly along each outline and fitted
  * to the square, centred. The userscript embeds the same points.
  */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 fun decoOutlines(): List<FloatArray> = outlines ?: listOf(
-    androidx.compose.material3.MaterialShapes.Cookie9Sided,
-    androidx.compose.material3.MaterialShapes.Clover4Leaf,
+    androidx.compose.material3.MaterialShapes.Flower,
+    androidx.compose.material3.MaterialShapes.Cookie6Sided,
 ).map { outlinePoints(it, 240) }.also { outlines = it }
 private var outlines: List<FloatArray>? = null
 
