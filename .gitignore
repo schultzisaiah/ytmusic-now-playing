@@ -1,0 +1,2 @@
+# The Android TV app lives on the android-tv branch. Its git-ignored build output stays on disk after switching here.
+/android-tv/

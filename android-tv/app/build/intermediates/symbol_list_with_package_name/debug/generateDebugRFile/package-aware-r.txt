@@ -1,4 +1,0 @@
-dev.ytmnp.tv
-drawable banner
-string overlay_service_description
-xml overlay_service

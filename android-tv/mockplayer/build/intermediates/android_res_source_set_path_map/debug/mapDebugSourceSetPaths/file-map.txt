@@ -1,8 +1,0 @@
-dev.ytmnp.mockplayer-pngs-0 /Users/isaiah/GitCode/ytmusic-now-playing/android-tv/mockplayer/build/generated/res/pngs/debug
-dev.ytmnp.mockplayer-updated_navigation_xml-1 /Users/isaiah/GitCode/ytmusic-now-playing/android-tv/mockplayer/build/generated/updated_navigation_xml/debug
-dev.ytmnp.mockplayer-packageDebugResources-2 /Users/isaiah/GitCode/ytmusic-now-playing/android-tv/mockplayer/build/intermediates/incremental/debug/packageDebugResources/merged.dir
-dev.ytmnp.mockplayer-packageDebugResources-3 /Users/isaiah/GitCode/ytmusic-now-playing/android-tv/mockplayer/build/intermediates/incremental/debug/packageDebugResources/stripped.dir
-dev.ytmnp.mockplayer-debug-4 /Users/isaiah/GitCode/ytmusic-now-playing/android-tv/mockplayer/build/intermediates/merged_res/debug/mergeDebugResources
-dev.ytmnp.mockplayer-debug-5 /Users/isaiah/GitCode/ytmusic-now-playing/android-tv/mockplayer/src/debug/res
-dev.ytmnp.mockplayer-main-6 /Users/isaiah/GitCode/ytmusic-now-playing/android-tv/mockplayer/src/main/res
-gradleHome-0 /Users/isaiah/.gradle

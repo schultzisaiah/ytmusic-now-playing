@@ -1,3 +1,0 @@
-int drawable banner 0x7f010000
-int drawable thumb_down 0x7f010001
-int drawable thumb_up 0x7f010002

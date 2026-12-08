@@ -1,9 +1,0 @@
-dev.ytmnp.tv.app-pngs-0 /Users/isaiah/GitCode/ytmusic-now-playing/android-tv/app/build/generated/res/pngs/release
-dev.ytmnp.tv.app-updated_navigation_xml-1 /Users/isaiah/GitCode/ytmusic-now-playing/android-tv/app/build/generated/updated_navigation_xml/release
-dev.ytmnp.tv.app-packageReleaseResources-2 /Users/isaiah/GitCode/ytmusic-now-playing/android-tv/app/build/intermediates/incremental/release/packageReleaseResources/merged.dir
-dev.ytmnp.tv.app-packageReleaseResources-3 /Users/isaiah/GitCode/ytmusic-now-playing/android-tv/app/build/intermediates/incremental/release/packageReleaseResources/stripped.dir
-dev.ytmnp.tv.app-merged-not-compiled-resources-4 /Users/isaiah/GitCode/ytmusic-now-playing/android-tv/app/build/intermediates/merged-not-compiled-resources/release
-dev.ytmnp.tv.app-release-5 /Users/isaiah/GitCode/ytmusic-now-playing/android-tv/app/build/intermediates/merged_res/release/mergeReleaseResources
-dev.ytmnp.tv.app-main-6 /Users/isaiah/GitCode/ytmusic-now-playing/android-tv/app/src/main/res
-dev.ytmnp.tv.app-release-7 /Users/isaiah/GitCode/ytmusic-now-playing/android-tv/app/src/release/res
-gradleHome-0 /Users/isaiah/.gradle
