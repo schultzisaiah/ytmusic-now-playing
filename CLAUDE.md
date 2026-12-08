@@ -1,0 +1,110 @@
+# CLAUDE.md: maintainer notes for ytmusic-now-playing
+
+Everything here is for people (and AI assistants) working on the script. The README is the public showcase; keep implementation detail out of it and put it here instead.
+
+## What this is
+
+One Tampermonkey userscript, `ytmusic-now-playing.user.js` (~2,000 lines, no build step), that adds a full-screen "now playing" screen to `music.youtube.com`: Material 3 Expressive styling, colors from the album art, a spectrum analyzer, an editable queue, and screen-saver behavior (auto-open, ambient idle state, burn-in drift).
+
+- **Distribution:** users install from the raw GitHub URL. The `@updateURL` / `@downloadURL` headers point at `main`, so **every push to `main` with a bumped `@version` is a release**. Tampermonkey compares versions, so always bump `@version` (semver-ish: patch for fixes and tweaks, minor for features).
+- **Identity:** keep `@name` and `@namespace` (`ytm-now-playing`) unchanged, or Tampermonkey treats it as a different script and users end up with two.
+- **Grants:** `GM_xmlhttpRequest` (fetching cover images for color extraction, since the image hosts send no CORS headers), `unsafeWindow` (the page's `movie_player` API), `GM_registerMenuCommand` (menu items). `@connect` covers `googleusercontent.com` and `ytimg.com`.
+
+## Code map (sections in the script, top to bottom)
+
+| Section | What it does |
+|---|---|
+| prefs | `localStorage['ytmnp:prefs']`: `mode` (bars/wave/off), `shape` (cookie/rounded/circle), `queue`, `idleMs`, `autoOpen`, `autoMin` (idle-on-page minutes), `awaySec` (switch-away seconds) |
+| shapes, icons | Polar shape generator (`blob`), SVG icon paths (Material Symbols), `h()` DOM helper |
+| styles | One big CSS string. Color roles are `@property`-registered so they animate. Spring easings are CSS `linear()` curves (`--spring`, `--spring-soft`) |
+| state / build UI | `S` (runtime state) and `E` (elements). The overlay is `#ytmnp`; all classes are `np-*` |
+| open / close | Font loading, timers, wake lock, idle (`np-idle`) via `poke()`, tooltips, burn-in drift |
+| rolling digits | `roll()` per-character slots for the clock and timers |
+| player control | Clicks YT Music's own player-bar buttons; `getTimes()`; seek; toggles |
+| track info | `readTrack()`, art loading, letter-by-letter title animation, background sweep, shape "burst" timing, like/dislike sync |
+| dynamic color | Palette extraction and the Material-style tonal scheme |
+| queue | Reading Up next / history, Autoplay switch, rendering, FLIP animations |
+| queue actions | Reorder, Play next, Remove, drag-and-drop |
+| self-check | Feature health checks and the ⚠ panel |
+| audio | Web Audio analyser hook (gesture-safe) |
+| auto-open | Switch-away and idle triggers; Tampermonkey menu commands |
+| render loop | Per-frame: timers, palette lerp, visualizer, wavy progress, cover shape |
+| keyboard / launcher | Shortcuts; the player-bar launcher button (with floating fallback) |
+
+## How it hooks into YouTube Music (the fragile part)
+
+All of these were verified on the live site in Dec 2026. When something breaks after a YouTube update, start here. The self-check tests most of them.
+
+| Need | Source | Notes |
+|---|---|---|
+| Title / artist / album / art | `navigator.mediaSession.metadata`, falling back to `ytmusic-player-bar .title`, `.byline` (`Artist • Album • Year`) and `img.image` | Art URLs on `googleusercontent.com` accept a `=w1200-h1200-l90-rj` size suffix; `ytimg.com/vi/` gets `maxresdefault.jpg` with a fallback |
+| Position / length | `#movie_player.getCurrentTime()` / `.getDuration()` (via `unsafeWindow`), cross-checked with `ytmusic-player-bar #progress-bar` `aria-valuenow` / `aria-valuemax` | **Never use `<video>.currentTime/duration`**: YT Music plays songs back to back by loading the next song into the same element, so its duration can span two songs (we saw 7+ minutes on a 3:23 song) |
+| Transport | Click `ytmusic-player-bar .previous-button`, `#play-pause-button`, `.next-button` (the inner `button`) | |
+| Queue rows | `ytmusic-player-queue-item`, excluding those inside `#counterpart-renderer` (each song has a hidden song/video twin) | Own queue lives in `ytmusic-player-queue #contents`; autoplay suggestions in `#automix-contents`; the current row has the `selected` attribute |
+| Queue thumbnails | `img.src` if it's `http(s)`, otherwise the row's `.data.thumbnail.thumbnails` | YT Music lazy-loads thumbnails, so `img.src` is often a `data:` placeholder |
+| Autoplay | `ytmusic-tab-renderer #automix` (`tp-yt-paper-toggle-button`): read `.checked` / `aria-pressed`, toggle with `.click()` | When off, `#automix-contents` is `display:none` and its songs won't play, so hide them |
+| **Reorder** | Move the row (the direct child of `#contents`) in the DOM, then dispatch `CustomEvent('ytmusic-reorderable-list-drop', {bubbles, composed, detail: {dragEl: row}})` on `ytmusic-player-queue` | This is exactly what YT Music's own drag helper does: the queue's `onDrop` reads the row's new DOM index and updates its store. Synthetic mouse/pointer drags do **not** work. Verify via `ytmusic-player-queue.data` |
+| Play next (own songs) | A reorder to right after the `selected` row | |
+| Remove / Play next (suggestions) | Open the row's `ytmusic-menu-renderer`, then click the popup option whose `data.icon.iconType` is `REMOVE` / `QUEUE_PLAY_NEXT` | Match on icon type, **not label text** (labels are localized). The shared popup copies the data, so only click an option whose `serviceEndpoint` (minus `clickTrackingParams`) equals the row's own menu item, to be sure it belongs to the right song. There's also `REMOVE_FROM_PLAYLIST`; don't confuse the two |
+| Like / dislike | `ytmusic-player-bar ytmusic-like-button-renderer`: state from the `like-status` attribute (`LIKE` / `DISLIKE` / `INDIFFERENT`); buttons by position (like first, dislike second) | Disliking makes YT Music skip the song (its own behavior) |
+| Launcher spot | Before `ytmusic-player-bar .expand-button` (in `.right-controls-buttons`) | Floating fallback button after 15 s if it's missing |
+
+**Page constraints**
+- **Trusted Types:** YT Music enforces them, so **never use `innerHTML`**. Build DOM with `h()` / `createElementNS`.
+- **Fonts:** `fonts.googleapis.com` stylesheets and gstatic font files load fine (Google Sans Flex with the `ROND` axis).
+- **No `beforeunload` from us:** the "Leave site?" prompt on refresh while playing is YT Music's own.
+
+## Gotchas we've hit
+
+- **Web Audio can mute the music.** `createMediaElementSource` reroutes the `<video>` through the AudioContext, and a *suspended* context means silence. `hookAudio()` therefore connects only once `ctx.state === 'running'`, which needs a user gesture. An auto-open without one shows a flat visualizer until the next click or key, by design. Only one `MediaElementSource` per element is allowed, so other visualizer extensions (e.g. *YouTube Musical Spectrum*) conflict, and the script reports that.
+- **Class-name collisions inside `#ytmnp`.** `np-thumb` was the Autoplay switch knob (`position:absolute`), so thumbs buttons using it flew to the left edge. Grep for a class before reusing a name.
+- **Animation fill modes.** An entrance animation with `fill-mode: both` kept elements at opacity 1 and overrode the idle fade. Use `backwards`.
+- **Long idle transitions override hover.** The idle state uses a 1.2 s opacity transition; hover states that need to be snappy set their own `transition`.
+- **Symmetric shapes don't read as spinning.** The 12-scallop cookie looks the same every 30°. The track-change spin is a half turn, so every shape (12 scallops, 8 petals, squircle) maps onto itself and lands seamlessly.
+- **Hidden-but-present buttons take layout space.** The queue's hover actions are absolutely positioned over the row end, so titles keep their full width.
+- **Near-square windows exist.** E.g. a browser with a side panel open, aspect ~0.98. Layout bands are: portrait (queue at the bottom) at aspect ≤ 0.8; otherwise the queue is on the right; the iPad-style tightening applies from 0.8 to 1.6; the stacked player is decided by a container query on the stage (`aspect-ratio < 1.3`). Test 1126×1145 as well as 16:9, 4:3 and portrait.
+- **Switch-away auto-open counts any focus loss**, including Chrome's side panel and devtools. Returning within 15 s of an "away" auto-open closes it again (a quick glance).
+
+## Self-check design
+
+`HEALTH` lists one check per feature (`launcher`, `track`, `art`, `controls`, `timing`, `queue`, `reorder`, `menu`, `like`, `autoplay`, `audio`). Checks run 8 s after load, on open and every 30 s.
+
+- **When a feature is flagged:** after **two consecutive passive failures**, or immediately when a real action fails (`report(id, false, note)`).
+- **Sticky action failures:** they stay flagged until a later action succeeds or the user presses *Check again*. Passive checks alone can't clear them.
+- **Gating:** each feature is switched off on its own via `feat(id)`. Everything else keeps working.
+- **Signals:** quiet only. A ⚠ toolbar button, a dot on the launcher, one snackbar per session, and a details panel with a pre-filled GitHub issue link.
+
+When adding a feature that touches YT Music's page, add a `HEALTH` entry, gate the UI on `feat(id)`, verify actions after they run and `report()` the result.
+
+## Design decisions (from the owner's feedback, so don't regress these)
+
+- **Material 3 Expressive throughout:** tonal color roles from the cover, shape morphing with spring easing, Google Sans Flex with `ROND` 100, M3-style tooltips (label + state line + shortcut key chip) on every control. No native `title` tooltips inside the overlay.
+- **Color:** vivid hues are found per hue slice (24 × 15°), so a small yellow on a grey cover still wins (Material's "source color" behavior). The visualizer spreads up to 5 cover hues from bass to treble.
+- **Calm by default.** The control row is `dislike · prev · PLAY · next · like`, centred under the progress bar. Only Play is a filled shape; the others are icon buttons; thumbs are small and dim until active.
+- **Highlighting:** only the **Now playing** row is highlighted in the queue. The next-up row looks like every other row.
+- **Ambient idle (3 s):** controls, toolbar, Autoplay switch, history, durations and the empty-queue heading fade away; queue rows lose their cards; at the end of the queue the player glides to the true centre.
+- **Song change:** letters tumble out and spring in; the background sweeps out from the cover with a **soft** edge; the cover's outline blooms and makes a **half** turn (quadratic-in / quartic-out, starting together with the sweep); the clock and timers roll digit by digit. The light rings that used to ripple out were removed on purpose.
+- **Cookie and the beat:** on a beat the scallops get at most 40% shallower (it must always read as a cookie), and the cover's size pulses separately.
+- **The queue panel behaves like YT Music's queue:** history + Now playing + Up next form one drag group; list rebuilds use FLIP so nothing jumps.
+
+## Testing
+
+There's no unit test suite; behavior is checked in a real browser against a stand-in page.
+
+- **`dev/mock/index.html`** imitates every YT Music hook listed above (queue data and drop event, menus with icon types, like status, the Autoplay toggle, `movie_player`). Query params pick the cover, title, selected row and Autoplay; `window.__ignoreDrops = true` simulates a broken reorder, to exercise the self-check.
+- **`python3 dev/make_assets.py`** generates the made-up covers, queue thumbnails and a synthetic 104-bpm music loop, and fetches **Google Sans Flex (OFL) from npm** (`@fontsource-variable/google-sans-flex`, the latin "full" file, which has the `ROND` axis). Use this when Google Fonts isn't reachable; the font is git-ignored and never shipped.
+- **`python3 dev/shoot.py`** serves the mock page, injects the script with Playwright + Chrome, and writes `docs/*.png` and `docs/demo.gif` (needs ffmpeg).
+- For ad-hoc checks, the same pattern works: load the mock page, `add_script_tag` the userscript, click `#ytmnp-launch`, play the `<video>`, then drive and screenshot. Launch Chrome with `--autoplay-policy=no-user-gesture-required`.
+- **Before shipping anything that touches YT Music**, confirm the hook on the real site, read-only where possible. For queue edits, move a song and put it back; never remove anything from someone's queue to test.
+- `node --check ytmusic-now-playing.user.js` catches syntax errors.
+
+**README images use made-up covers, songs and artists only. Never ship real album art or screenshots of a real queue.**
+
+## Release checklist
+
+1. Bump `@version` in the userscript header.
+2. `node --check ytmusic-now-playing.user.js`
+3. Check the change on the mock page, and against the live site when it touches YT Music's page.
+4. If the UI changed visibly, regenerate the images (`python3 dev/make_assets.py && python3 dev/shoot.py`).
+5. Update the README only for user-facing changes (features, shortcuts, FAQ); implementation notes go here.
+6. Commit and push to `main`. Installed copies update on Tampermonkey's next check (users can force it with *Check for updates*).

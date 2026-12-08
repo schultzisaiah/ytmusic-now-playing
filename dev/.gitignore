@@ -1,0 +1,5 @@
+mock/*.jpg
+mock/*.wav
+mock/*.woff2
+mock/*.png
+out/
