@@ -47,26 +47,31 @@ fun NowPlayingHost(idle: Boolean, press: Press?, onOpenSettings: (() -> Unit)?) 
     val track = np?.track
     // Keyed on the art's fingerprint, not the song: YouTube sends the new title first and
     // the new art a moment later (keying on the song left the cover one track behind).
-    val visualsCache = remember { VisualsCache() }
-    val visuals by produceState(Visuals(Scheme.Default, null, null, 0), np?.track?.artSig, np?.track?.album) {
-        // Let YouTube's song change settle: it sends the new title first and the new art
-        // ~0.2 s later. A new key restarts this, so it acts as a debounce.
-        delay(300)
+    // First frame: computed up front from what's known (no default colors, no settle delay),
+    // so opening the overlay never shows a color transition.
+    val initial = remember { initialVisuals(track, art) }
+    val visuals by produceState(initial, np?.track?.artSig, np?.track?.album) {
         if (art == null || track == null) { value = Visuals(Scheme.Default, null, null, 0); return@produceState }
-        // YouTube shares only a cropped 16:9 thumbnail; the full square cover comes from
-        // ArtLookup. Already cached → show it right away.
+        // Seen this song before: its finished visuals, right away (works even while YouTube still has the old art).
+        TrackVisuals.get(track.id)?.let { done -> value = done; return@produceState }
+        // A song change while showing: let YouTube settle (new title first, new art ~0.2 s later).
+        // A new key restarts this, so it acts as a debounce.
+        if (value.trackId != track.id) delay(300)
+        // YouTube shares only a cropped 16:9 thumbnail; the full square cover comes from ArtLookup.
         ArtLookup.peek(ctx, track.artist, track.album, track.title)?.let { cached ->
-            value = withContext(Dispatchers.Default) { visualsCache.get(cached, value) }
+            value = withContext(Dispatchers.Default) { VisualsCache.get(cached, value).forTrack(track.id, track.artSig, true) }
+            TrackVisuals.put(track.id, value)
             return@produceState
         }
         // Meanwhile, YouTube's image as a placeholder: colors and background from it (sharp),
-        // the cover itself blurred, so nothing shows the wrong song's colors or a hard crop.
-        val sharp = withContext(Dispatchers.Default) { visualsCache.get(art, value) }
-        value = withContext(Dispatchers.Default) { sharp.withArt(softCover(art)) }
+        // the cover itself softly blurred. Redone if YouTube's art changed for this track.
+        if (value.trackId != track.id || value.sig != track.artSig || value.final)
+            value = withContext(Dispatchers.Default) { placeholder(track, art, value) }
         val pop = value.popKey
         // Then the full cover (new colors, quiet crossfade), or YouTube's image sharpening in place.
         val full = withTimeoutOrNull(4000) { ArtLookup.find(ctx, track.artist, track.album, track.title, art) }
-        value = if (full != null) withContext(Dispatchers.Default) { visualsCache.get(full, value).withPop(pop) } else sharp.withPop(pop)
+        value = withContext(Dispatchers.Default) { VisualsCache.get(full ?: art, value) }.withPop(pop).forTrack(track.id, track.artSig, true)
+        TrackVisuals.put(track.id, value)
     }
     // The audio tap starts once RECORD_AUDIO is granted (the activity asks for it).
     val spectrum = remember { Spectrum() }
@@ -77,13 +82,27 @@ fun NowPlayingHost(idle: Boolean, press: Press?, onOpenSettings: (() -> Unit)?) 
     if (!access) AccessPrompt(onOpenSettings) else NowPlayingScreen(np, visuals, idle, press, spectrum)
 }
 
-/** The placeholder cover: YouTube's image, centre-cropped and heavily blurred (drawn upscaled). */
+/** Finished visuals per track, app-wide, so reopening the overlay (or replaying a song) is instant. */
+private object TrackVisuals {
+    private val map = android.util.LruCache<String, Visuals>(48)
+    fun get(id: String): Visuals? = map.get(id)
+    fun put(id: String, v: Visuals) { map.put(id, v) }
+}
+
+/** What to show on the very first frame: the song's finished visuals, else the placeholder. */
+private fun initialVisuals(track: dev.ytmnp.tv.media.Track?, art: Bitmap?): Visuals =
+    track?.let { TrackVisuals.get(it.id) }
+        ?: if (track != null && art != null) placeholder(track, art, null) else Visuals(Scheme.Default, null, null, 0)
+
+/** YouTube's image: colors and backdrop from it (sharp), the cover softly blurred. */
+private fun placeholder(track: dev.ytmnp.tv.media.Track, art: Bitmap, current: Visuals?): Visuals =
+    VisualsCache.get(art, current).withArt(softCover(art)).forTrack(track.id, track.artSig, false)
+
+/** The placeholder cover: YouTube's image, centre-cropped and smoothly blurred (96 px, σ ≈ 5 px). */
 private fun softCover(strip: Bitmap): ImageBitmap {
     val side = minOf(strip.width, strip.height)
     val square = Bitmap.createBitmap(strip, (strip.width - side) / 2, (strip.height - side) / 2, side, side)
-    var small = Bitmap.createScaledBitmap(square.copy(Bitmap.Config.ARGB_8888, false), 24, 24, true)
-    small = Bitmap.createScaledBitmap(Bitmap.createScaledBitmap(small, 8, 8, true), 24, 24, true)
-    return small.asImageBitmap()
+    return softBlur(square, 96, 5).asImageBitmap()
 }
 
 /**
@@ -91,18 +110,18 @@ private fun softCover(strip: Bitmap): ImageBitmap {
  * A replayed song (or the next track of the same album) reuses the exact same objects,
  * so nothing downstream sees a "new" cover: no crossfade, sweep or color shift.
  */
-private class VisualsCache {
+private object VisualsCache {
     private val map = object : LinkedHashMap<Bitmap, Visuals>(16, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Bitmap, Visuals>?) = size > 24
     }
 
     @Synchronized
-    fun get(art: Bitmap, current: Visuals): Visuals = map.getOrPut(art) {
+    fun get(art: Bitmap, current: Visuals?): Visuals = map.getOrPut(art) {
         val scheme = Scheme.fromBitmap(art)
         val backdrop = blurredBackdrop(art, scheme.s)
         // Same image as what's showing (YouTube re-sends art as new Bitmap objects) → reuse it.
         val key = IntArray(backdrop.width * backdrop.height).also { backdrop.readPixels(it) }.contentHashCode()
-        if (key == current.artKey && current.backdrop != null) current
+        if (current != null && key == current.artKey && current.backdrop != null) current
         else Visuals(scheme, art.asImageBitmap(), backdrop, key)
     }
 }

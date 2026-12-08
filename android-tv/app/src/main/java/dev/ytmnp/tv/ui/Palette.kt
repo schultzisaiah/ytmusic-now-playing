@@ -24,7 +24,8 @@ data class Scheme(
     val viz: List<Color>,
 ) {
     companion object {
-        val Default = fromPalette(Pal(emptyList(), listOf(floatArrayOf(139f, 123f, 255f))))
+        /** Neutral dark grey: shown only when there's no art at all (never a stray accent color). */
+        val Default = fromPalette(Pal(emptyList(), listOf(floatArrayOf(120f, 120f, 120f))))
         fun fromBitmap(b: Bitmap?) = if (b == null) Default else fromPalette(paletteFrom(b))
     }
 }

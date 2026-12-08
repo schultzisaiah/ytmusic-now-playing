@@ -65,9 +65,14 @@ class Visuals(
      * same song's cover (placeholder → full art) keeps it, so those animate quietly.
      */
     val popKey: Int = artKey,
+    /** The track these were made for, the art fingerprint they used, and whether they're final (not the placeholder). */
+    val trackId: String? = null,
+    val sig: Int = 0,
+    val final: Boolean = true,
 ) {
-    fun withPop(key: Int) = if (key == popKey) this else Visuals(scheme, art, backdrop, artKey, key)
-    fun withArt(img: ImageBitmap) = Visuals(scheme, img, backdrop, artKey, popKey)
+    fun withPop(key: Int) = if (key == popKey) this else Visuals(scheme, art, backdrop, artKey, key, trackId, sig, final)
+    fun withArt(img: ImageBitmap) = Visuals(scheme, img, backdrop, artKey, popKey, trackId, sig, final)
+    fun forTrack(id: String, sig: Int, final: Boolean) = Visuals(scheme, art, backdrop, artKey, popKey, id, sig, final)
 }
 
 /**

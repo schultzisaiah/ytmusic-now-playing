@@ -52,6 +52,22 @@ import kotlin.math.sin
  * stretched across the screen) and drawn with bilinear filtering. Far cheaper than
  * a live blur at 4K, and visually the same.
  */
+/**
+ * A smooth blur of [src] at [n]×[n]: three box-blur passes per axis (≈ a Gaussian with
+ * σ ≈ radius), so it stays smooth when the GPU stretches it to full size.
+ */
+fun softBlur(src: Bitmap, n: Int, radius: Int): Bitmap {
+    val small = Bitmap.createScaledBitmap(src.copy(Bitmap.Config.ARGB_8888, false), n, n, true)
+    val px = IntArray(n * n).also { small.getPixels(it, 0, n, 0, 0, n, n) }
+    val r = FloatArray(n * n) { ((px[it] shr 16) and 255).toFloat() }
+    val g = FloatArray(n * n) { ((px[it] shr 8) and 255).toFloat() }
+    val b = FloatArray(n * n) { (px[it] and 255).toFloat() }
+    repeat(3) { for (ch in arrayOf(r, g, b)) { boxBlur(ch, n, radius, true); boxBlur(ch, n, radius, false) } }
+    for (i in px.indices) px[i] = (255 shl 24) or (r[i].roundToInt().coerceIn(0, 255) shl 16) or
+        (g[i].roundToInt().coerceIn(0, 255) shl 8) or b[i].roundToInt().coerceIn(0, 255)
+    return Bitmap.createBitmap(px, n, n, Bitmap.Config.ARGB_8888)
+}
+
 fun blurredBackdrop(src: Bitmap, tint: Color): ImageBitmap {
     val n = 48
     val small = Bitmap.createScaledBitmap(src.copy(Bitmap.Config.ARGB_8888, false), n, n, true)
