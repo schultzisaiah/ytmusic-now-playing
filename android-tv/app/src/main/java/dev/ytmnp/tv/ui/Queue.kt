@@ -57,11 +57,15 @@ import dev.ytmnp.tv.media.NowPlaying
 import dev.ytmnp.tv.media.QueueEntry
 
 /**
- * Queue width. TV-specific: narrower than the web's --qw (clamp(300px, 27vw, 420px)),
- * so the player dominates. At row size the longest titles and bylines still fit.
+ * Queue width. TV-specific: narrower than the web's --qw (clamp(300px, 27vw, 420px))
+ * so the player dominates, sized so the sofa-size rows (see [Sofa]) still fit the
+ * longest titles and bylines.
  */
 @Composable
-fun queueWidth(): Dp = (LocalConfiguration.current.screenWidthDp.dp * 0.18f).coerceIn(260.px, 360.px)
+fun queueWidth(): Dp = (LocalConfiguration.current.screenWidthDp.dp * Sofa.QueueWidthVw).coerceIn(280.px, 400.px)
+
+/** Queue row geometry: the web's px, scaled for the sofa. */
+private val Number.rpx: Dp get() = (toFloat() * 0.5f * Sofa.QueueRowScale).dp
 
 /** Gap between the player column and the queue (the web uses 4vw). */
 const val QUEUE_GAP_VW = 2f
@@ -87,7 +91,9 @@ private enum class Kind { Past, Current, Next }
  * the resting point lines up with the cover's top edge, so the two columns read as one. Rows glide
  * to their new places when the song changes (the web's FLIP, as item animations).
  *
- * Ambient idle: cards dissolve, thumbs shrink to 40px circles, rows fade by distance,
+ * Sizes are the web's, scaled for the sofa ([Sofa]); the TV drops row durations.
+ *
+ * Ambient idle: cards dissolve, thumbs shrink to circles, rows fade by distance,
  * history and durations disappear, the heading shrinks.
  */
 @Composable
@@ -128,47 +134,47 @@ fun QueuePanel(parts: QueueParts, playing: Boolean, c: Scheme, idle: Boolean, to
         ) {
             if (parts.past.isNotEmpty()) item(key = "phead") {
                 // .np-phead: history icon + "Previously played", fades away when idle
-                Row(Modifier.animateItem().padding(horizontal = 8.px).padding(bottom = 10.px).graphicsLayer { alpha = 1 - fade },
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.px)) {
-                    Icon(Icons.History, null, Modifier.size(18.px), tint = c.onSv)
-                    Text("Previously played", style = TextStyle(fontFamily = Fonts.flex(ctx, 650, 15f), fontWeight = FontWeight(650), fontSize = 15.pxSp, color = c.onSv))
+                Row(Modifier.animateItem().padding(horizontal = 8.rpx).padding(bottom = 10.rpx).graphicsLayer { alpha = 1 - fade },
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.rpx)) {
+                    Icon(Icons.History, null, Modifier.size(18.rpx), tint = c.onSv)
+                    Text("Previously played", style = TextStyle(fontFamily = Fonts.flex(ctx, 650, Sofa.QueueHistory.value * 2), fontWeight = FontWeight(650), fontSize = Sofa.QueueHistory, color = c.onSv))
                 }
             }
             parts.past.forEachIndexed { k, e ->
                 item(key = e.id) {
                     QueueRow(e, Kind.Past, first = k == 0, last = k == parts.past.lastIndex, index = 0, playing, c, fade, shape,
-                        Modifier.animateItem(placementSpec = tween(520, easing = Ease.SpringSoft)).padding(top = if (k == 0) 0.dp else 3.px))
+                        Modifier.animateItem(placementSpec = tween(520, easing = Ease.SpringSoft)).padding(top = if (k == 0) 0.dp else 3.rpx))
                 }
             }
             parts.current?.let { e ->
                 item(key = e.id) {
                     QueueRow(e, Kind.Current, first = true, last = true, index = 0, playing, c, fade, shape,
-                        Modifier.animateItem(placementSpec = tween(520, easing = Ease.SpringSoft)).padding(top = if (parts.past.isEmpty()) 0.dp else 8.px + 3.px))
+                        Modifier.animateItem(placementSpec = tween(520, easing = Ease.SpringSoft)).padding(top = if (parts.past.isEmpty()) 0.dp else 8.rpx + 3.rpx))
                 }
             }
             item(key = "uphead") {
                 // .np-qheadrow / .np-qhead: "Up next", shrinking and dimming when idle (gone at the end of the queue)
                 Text("Up next", Modifier.animateItem(placementSpec = tween(520, easing = Ease.SpringSoft))
-                    .padding(top = if (hasPrev) 14.px else 0.dp, bottom = 14.px, start = 8.px, end = 4.px)
+                    .padding(top = if (hasPrev) 14.rpx else 0.dp, bottom = 14.rpx, start = 8.rpx, end = 4.rpx)
                     .graphicsLayer {
                         transformOrigin = TransformOrigin(0f, 0.5f)
                         val s = 1f - 0.18f * shape
                         scaleX = s; scaleY = s
                         alpha = 1f - (if (noUp) 1f else 0.45f) * fade
                     },
-                    style = TextStyle(fontFamily = Fonts.flex(ctx, 650, 22f), fontWeight = FontWeight(650), fontSize = 22.pxSp, color = c.onS))
+                    style = TextStyle(fontFamily = Fonts.flex(ctx, 650, Sofa.QueueHeading.value * 2), fontWeight = FontWeight(650), fontSize = Sofa.QueueHeading, color = c.onS))
             }
             parts.next.forEachIndexed { i, e ->
                 item(key = e.id) {
                     QueueRow(e, Kind.Next, first = i == 0, last = i == parts.next.lastIndex, index = i, playing, c, fade, shape,
-                        Modifier.animateItem(placementSpec = tween(520, easing = Ease.SpringSoft)).padding(top = if (i == 0) 0.dp else 3.px))
+                        Modifier.animateItem(placementSpec = tween(520, easing = Ease.SpringSoft)).padding(top = if (i == 0) 0.dp else 3.rpx))
                 }
             }
             if (noUp) item(key = "empty") {
                 // .np-qempty
                 Text("Nothing queued", Modifier.animateItem().fillMaxWidth().graphicsLayer { alpha = 1 - fade }
-                    .background(c.s1.copy(alpha = 0.78f), RoundedCornerShape(26.px)).padding(horizontal = 18.px, vertical = 14.px),
-                    style = TextStyle(fontFamily = Fonts.flex(ctx, 400, 15f), fontSize = 15.pxSp, lineHeight = 1.4.em, color = c.onSv))
+                    .background(c.s1.copy(alpha = 0.78f), RoundedCornerShape(26.rpx)).padding(horizontal = 18.rpx, vertical = 14.rpx),
+                    style = TextStyle(fontFamily = Fonts.flex(ctx, 400, Sofa.QueueEmpty.value * 2), fontSize = Sofa.QueueEmpty, lineHeight = 1.4.em, color = c.onSv))
             }
         }
     }
@@ -185,7 +191,7 @@ private fun QueueRow(e: QueueEntry, kind: Kind, first: Boolean, last: Boolean, i
     val ctx = LocalContext.current
     val next = kind == Kind.Next
     val current = kind == Kind.Current
-    val r = 6.px; val big = 26.px
+    val r = 6.rpx; val big = 26.rpx
     val cardShape = if (current) RoundedCornerShape(big) else RoundedCornerShape(
         topStart = if (first) big else r, topEnd = if (first) big else r,
         bottomStart = if (last) big else r, bottomEnd = if (last) big else r)
@@ -200,32 +206,33 @@ private fun QueueRow(e: QueueEntry, kind: Kind, first: Boolean, last: Boolean, i
         Kind.Current -> 1 - fade
         Kind.Next -> 1f + ((0.86f - index * 0.15f).coerceIn(0f, 1f) - 1f) * fade
     }
-    val vpad = if (next) lerp(10.px, 6.px, shape) else 10.px
-    val thumb = if (next) lerp(52.px, 40.px, shape) else 52.px
+    val vpad = if (next) lerp(10.rpx, 6.rpx, shape) else 10.rpx
+    val thumb = if (next) lerp(52.rpx, 40.rpx, shape) else 52.rpx
     val thumbR = when {
         current -> thumb / 2
-        next -> lerp(14.px, 20.px, shape)
-        else -> 14.px
+        next -> lerp(14.rpx, 20.rpx, shape)
+        else -> 14.rpx
     }
     val dim = if (kind == Kind.Past) 0.62f else 1f
 
     Row(modifier.fillMaxWidth().graphicsLayer { alpha = rowAlpha }
         .background(bg, cardShape)
-        .padding(start = 10.px, end = 16.px, top = vpad, bottom = vpad),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.px)) {
-        Box(Modifier.width(52.px).height(thumb), contentAlignment = Alignment.CenterStart) {
+        // Without durations the row end only needs the same inset as its start (web: 16px for the duration).
+        .padding(start = 10.rpx, end = if (Sofa.QueueDurations) 16.rpx else 10.rpx, top = vpad, bottom = vpad),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.rpx)) {
+        Box(Modifier.width(52.rpx).height(thumb), contentAlignment = Alignment.CenterStart) {
             Box(Modifier.size(thumb).graphicsLayer { alpha = dim }.clip(RoundedCornerShape(thumbR)).background(c.s3)) {
                 e.icon?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
             }
         }
         Column(Modifier.weight(1f).graphicsLayer { alpha = dim }) {
-            Text(e.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(fontFamily = Fonts.flex(ctx, 600, 16f),
-                fontWeight = FontWeight(600), fontSize = 16.pxSp, color = if (current) c.p else c.onS))
-            Text(e.artist, Modifier.padding(top = 2.px), maxLines = 1, overflow = TextOverflow.Ellipsis,
-                style = TextStyle(fontFamily = Fonts.flex(ctx, 400, 13.5f), fontSize = 13.5f.pxSp, color = c.onSv))
+            Text(e.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = TextStyle(fontFamily = Fonts.flex(ctx, 600, Sofa.QueueTitle.value * 2),
+                fontWeight = FontWeight(600), fontSize = Sofa.QueueTitle, color = if (current) c.p else c.onS))
+            Text(e.artist, Modifier.padding(top = 2.rpx), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                style = TextStyle(fontFamily = Fonts.flex(ctx, 400, Sofa.QueueByline.value * 2), fontSize = Sofa.QueueByline, color = c.onSv))
         }
         if (current) EqMini(playing, c.p, Modifier.graphicsLayer { alpha = 1 - fade })
-        else if (e.durMs > 0) Text(time(e.durMs), Modifier.graphicsLayer { alpha = 1 - fade },
+        else if (Sofa.QueueDurations && e.durMs > 0) Text(time(e.durMs), Modifier.graphicsLayer { alpha = 1 - fade },
             style = TextStyle(fontFamily = Fonts.flex(ctx, 500, 13f), fontSize = 13.pxSp, color = c.onSv, fontFeatureSettings = "tnum"))
     }
 }
@@ -235,15 +242,15 @@ private fun QueueRow(e: QueueEntry, kind: Kind, first: Boolean, last: Boolean, i
 private fun EqMini(playing: Boolean, color: Color, modifier: Modifier) {
     val t = rememberInfiniteTransition(label = "eq")
     val p by t.animateFloat(0f, 1f, infiniteRepeatable(tween(1000, easing = LinearEasing), RepeatMode.Restart), label = "p")
-    Row(modifier.height(14.px), horizontalArrangement = Arrangement.spacedBy(2.px), verticalAlignment = Alignment.Bottom) {
+    Row(modifier.height(14.rpx), horizontalArrangement = Arrangement.spacedBy(2.rpx), verticalAlignment = Alignment.Bottom) {
         for (delay in floatArrayOf(0f, 0.4f, 0.7f)) {
-            Box(Modifier.width(3.px).fillMaxHeight().graphicsLayer {
+            Box(Modifier.width(3.rpx).fillMaxHeight().graphicsLayer {
                 transformOrigin = TransformOrigin(0.5f, 1f)
                 // ytmnp-eq: scaleY .3 → 1 → .3, ease-in-out
                 val x = (p + delay) % 1f
                 val k = if (x < 0.5f) x / 0.5f else (1 - x) / 0.5f
                 scaleY = if (playing) 0.3f + 0.7f * Ease.CssInOut.transform(k) else 0.3f
-            }.background(color, RoundedCornerShape(2.px)))
+            }.background(color, RoundedCornerShape(2.rpx)))
         }
     }
 }

@@ -83,7 +83,7 @@ fun NowPlayingScreen(np: NowPlaying?, v: Visuals, idle: Boolean, press: Press?, 
             .graphicsLayer { burnIn(tick) })
 
         // .np-top: the clock, padding 26px 32px
-        RollingText(clock(tick), TextStyle(fontFamily = Fonts.flex(ctx, 600, 44f, wdth = 110f), fontSize = 44.pxSp,
+        RollingText(clock(tick), TextStyle(fontFamily = Fonts.flex(ctx, 600, Sofa.Clock.value * 2, wdth = 110f), fontSize = Sofa.Clock,
             letterSpacing = (-0.01).em, color = c.onS.copy(alpha = 0.85f), fontFeatureSettings = "tnum"),
             modifier = Modifier.padding(horizontal = 32.px, vertical = 26.px).graphicsLayer { burnIn(tick) })
 
@@ -138,23 +138,22 @@ private fun Meta(np: NowPlaying?, c: Scheme, tick: State<Long>, press: Press?, c
         title.length <= 44 -> min(cqw * 5.4f, cqh * 8.6f)
         else -> min(cqw * 4.3f, cqh * 6.8f)
     }
-    val b = (cqh * 9).coerceIn(46.px, 72.px) // --b
+    val b = (cqh * 9).coerceIn(46.px, 72.px) * Sofa.ControlsScale // --b, scaled for the sofa
     // .np-meta: a column with a 1.4vh gap; progress adds 2.4cqh above it, controls 1cqh.
     Column(Modifier.width(width), verticalArrangement = Arrangement.spacedBy(vh * 1.4f)) {
         AnimatedTitle(title, TextStyle(fontFamily = Fonts.flex(ctx, 750, titleSize.value * 2), fontWeight = FontWeight(750),
             fontSize = titleSize.value.sp, lineHeight = 1.04.em, letterSpacing = (-0.02).em, color = c.onS),
             Modifier.padding(top = vh * 0.4f, bottom = titleSize * 0.06f))
         if (np == null) return@Column
-        val artistSize = min(cqw * 3, cqh * 4.6f).coerceIn(16.px, 36.px)
+        val artistSize = min(cqw * 3, cqh * 4.6f).coerceIn(16.px, Sofa.ArtistMax)
         SoftText(np.track.artist, TextStyle(fontFamily = Fonts.flex(ctx, 600, artistSize.value * 2), fontWeight = FontWeight(600),
             fontSize = artistSize.value.sp, color = c.p), delayMs = 300)
         val album = listOfNotNull(np.track.album.ifEmpty { null }, np.track.year.takeIf { it > 0 }?.toString()).joinToString("  ·  ")
-        val albumSize = min(cqw * 1.7f, cqh * 2.7f).coerceIn(13.px, 19.px)
-        if (album.isNotEmpty()) SoftText(album, TextStyle(fontFamily = Fonts.flex(ctx, 400, albumSize.value * 2),
-            fontSize = albumSize.value.sp, color = c.onSv), delayMs = 420)
-        Progress(np, c, tick, maxWidth = 640.px, Modifier.padding(top = cqh * 2.4f))
+        if (album.isNotEmpty()) SoftText(album, TextStyle(fontFamily = Fonts.flex(ctx, 400, Sofa.Album.value * 2),
+            fontSize = Sofa.Album, color = c.onSv), delayMs = 420)
+        Progress(np, c, tick, maxWidth = Sofa.ControlsRowMax, Modifier.padding(top = cqh * 2.4f))
         Box(Modifier.padding(top = cqh * 1f).graphicsLayer { alpha = controlsAlpha }) {
-            Controls(np, c, press, b, Modifier.width(min(width, 640.px)))
+            Controls(np, c, press, b, Modifier.width(min(width, Sofa.ControlsRowMax)))
         }
     }
 }

@@ -159,7 +159,8 @@ fun Progress(np: NowPlaying, c: Scheme, tick: State<Long>, maxWidth: Dp, modifie
     // Recompose the times only when the shown second changes, not every frame.
     val posText by remember(np) { derivedStateOf { time(np.playback.positionAt(tick.value).coerceIn(0, dur)) } }
     Column(modifier.widthIn(max = maxWidth)) {
-        Canvas(Modifier.fillMaxWidth().height(32.px)) {
+        val k = Sofa.ProgressScale
+        Canvas(Modifier.fillMaxWidth().height(32.px * k)) {
             val now = tick.value
             val dt = if (waveAmp[2] == 0f) 0f else ((now - waveAmp[2]) / 16.67f).coerceIn(0f, 6f)
             waveAmp[2] = now.toFloat()
@@ -169,8 +170,8 @@ fun Progress(np: NowPlaying, c: Scheme, tick: State<Long>, maxWidth: Dp, modifie
 
             val frac = np.playback.positionAt(now).coerceIn(0, dur).toFloat() / dur
             val w = size.width; val mid = size.height / 2
-            val lw = 4.px.toPx(); val gap = 7.px.toPx(); val wl = 34.px.toPx()
-            val amp = 3.2f.px.toPx() * waveAmp[0]
+            val lw = 4.px.toPx() * k; val gap = 7.px.toPx() * k; val wl = 34.px.toPx() * k
+            val amp = 3.2f.px.toPx() * k * waveAmp[0]
             val x = frac * w
             val end = x - gap
             if (end > lw / 2) {
@@ -188,14 +189,14 @@ fun Progress(np: NowPlaying, c: Scheme, tick: State<Long>, maxWidth: Dp, modifie
             val rs = x + gap; val re = w - lw / 2
             if (re > rs) {
                 drawLine(c.s3, Offset(rs, mid), Offset(re, mid), lw, StrokeCap.Round)
-                drawCircle(c.p, 2.px.toPx(), Offset(re, mid))
+                drawCircle(c.p, 2.px.toPx() * k, Offset(re, mid))
             }
-            val hw = 4.px.toPx(); val hh = 22.px.toPx()
+            val hw = 4.px.toPx() * k; val hh = 22.px.toPx() * k
             val hx = x.coerceIn(hw / 2, w - hw / 2)
             drawRoundRect(c.p, Offset(hx - hw / 2, mid - hh / 2), Size(hw, hh), CornerRadius(hw / 2))
         }
-        Row(Modifier.fillMaxWidth().padding(top = 2.px)) {
-            val style = TextStyle(fontFamily = Fonts.flex(ctx, 500, 14f), fontSize = 14.pxSp, color = c.onSv, fontFeatureSettings = "tnum")
+        Row(Modifier.fillMaxWidth().padding(top = 2.px * k)) {
+            val style = TextStyle(fontFamily = Fonts.flex(ctx, 500, Sofa.Times.value * 2), fontSize = Sofa.Times, color = c.onSv, fontFeatureSettings = "tnum")
             RollingText(posText, style)
             Spacer(Modifier.weight(1f))
             RollingText(time(dur), style)
