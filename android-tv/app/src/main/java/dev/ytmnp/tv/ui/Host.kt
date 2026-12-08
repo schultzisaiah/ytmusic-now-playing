@@ -26,6 +26,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import android.graphics.Bitmap
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import dev.ytmnp.tv.media.Spectrum
 import kotlinx.coroutines.delay
@@ -51,16 +52,21 @@ fun NowPlayingHost(idle: Boolean, press: Press?, onOpenSettings: (() -> Unit)?) 
         // Let YouTube's song change settle: it sends the new title first and the new art
         // ~0.2 s later. A new key restarts this, so it acts as a debounce.
         delay(300)
-        value = withContext(Dispatchers.Default) {
-            if (art == null || track == null) Visuals(Scheme.Default, null, null, 0)
-            else {
-                // YouTube shares only a cropped 16:9 thumbnail; prefer the full square cover
-                // (see ArtLookup). Like the web version waiting up to 600 ms for a new cover,
-                // the cover and colors switch when it arrives; give up after 2.5 s.
-                val full = withTimeoutOrNull(2500) { ArtLookup.find(ctx, track.artist, track.album, track.title, art) }
-                visualsCache.get(full ?: art, value)
-            }
+        if (art == null || track == null) { value = Visuals(Scheme.Default, null, null, 0); return@produceState }
+        // YouTube shares only a cropped 16:9 thumbnail; the full square cover comes from
+        // ArtLookup. Already cached → show it right away.
+        ArtLookup.peek(ctx, track.artist, track.album, track.title)?.let { cached ->
+            value = withContext(Dispatchers.Default) { visualsCache.get(cached, value) }
+            return@produceState
         }
+        // Meanwhile, YouTube's image as a placeholder: colors and background from it (sharp),
+        // the cover itself blurred, so nothing shows the wrong song's colors or a hard crop.
+        val sharp = withContext(Dispatchers.Default) { visualsCache.get(art, value) }
+        value = withContext(Dispatchers.Default) { sharp.withArt(softCover(art)) }
+        val pop = value.popKey
+        // Then the full cover (new colors, quiet crossfade), or YouTube's image sharpening in place.
+        val full = withTimeoutOrNull(4000) { ArtLookup.find(ctx, track.artist, track.album, track.title, art) }
+        value = if (full != null) withContext(Dispatchers.Default) { visualsCache.get(full, value).withPop(pop) } else sharp.withPop(pop)
     }
     // The audio tap starts once RECORD_AUDIO is granted (the activity asks for it).
     val spectrum = remember { Spectrum() }
@@ -69,6 +75,15 @@ fun NowPlayingHost(idle: Boolean, press: Press?, onOpenSettings: (() -> Unit)?) 
         while (!spectrum.running) { spectrum.start(ctx); delay(2000) }
     }
     if (!access) AccessPrompt(onOpenSettings) else NowPlayingScreen(np, visuals, idle, press, spectrum)
+}
+
+/** The placeholder cover: YouTube's image, centre-cropped and heavily blurred (drawn upscaled). */
+private fun softCover(strip: Bitmap): ImageBitmap {
+    val side = minOf(strip.width, strip.height)
+    val square = Bitmap.createBitmap(strip, (strip.width - side) / 2, (strip.height - side) / 2, side, side)
+    var small = Bitmap.createScaledBitmap(square.copy(Bitmap.Config.ARGB_8888, false), 24, 24, true)
+    small = Bitmap.createScaledBitmap(Bitmap.createScaledBitmap(small, 8, 8, true), 24, 24, true)
+    return small.asImageBitmap()
 }
 
 /**

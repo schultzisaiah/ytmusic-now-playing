@@ -32,6 +32,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asAndroidPath
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.rememberUpdatedState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import androidx.compose.ui.graphics.toArgb
@@ -137,7 +138,7 @@ fun bakeBackground(backdrop: ImageBitmap, screenW: Int, screenH: Int): ImageBitm
  * outward from [origin] (the album art's centre) in a widening circle with a soft edge.
  */
 @Composable
-fun Background(backdrop: ImageBitmap?, c: Scheme, origin: Offset) {
+fun Background(backdrop: ImageBitmap?, popKey: Int, c: Scheme, origin: Offset) {
     var size by remember { mutableStateOf(IntSize.Zero) }
     // Bake off the main thread whenever the cover (or the screen size) changes.
     val baked by produceState<ImageBitmap?>(null, backdrop, size) {
@@ -147,14 +148,21 @@ fun Background(backdrop: ImageBitmap?, c: Scheme, origin: Offset) {
     var shown by remember { mutableStateOf<ImageBitmap?>(null) }
     var previous by remember { mutableStateOf<ImageBitmap?>(null) }
     val sweep = remember { Animatable(1.35f) }
+    var sweeping by remember { mutableStateOf(true) }
+    val pop by rememberUpdatedState(popKey)
+    val lastPop = remember { intArrayOf(popKey) }
     LaunchedEffect(baked) {
         val b = baked ?: return@LaunchedEffect
         if (b === shown) return@LaunchedEffect
-        if (shown == null) { shown = b; return@LaunchedEffect }
+        if (shown == null) { shown = b; lastPop[0] = pop; return@LaunchedEffect }
         previous = shown
         shown = b
+        // A new cover sweeps out from the art; refining the same song's cover crossfades.
+        sweeping = pop != lastPop[0]
+        lastPop[0] = pop
         sweep.snapTo(0f)
-        sweep.animateTo(1.35f, tween(2200, easing = Ease.Reveal))
+        if (sweeping) sweep.animateTo(1.35f, tween(2200, easing = Ease.Reveal))
+        else sweep.animateTo(1.35f, tween(900, easing = Ease.Css))
         previous = null
     }
 
@@ -179,18 +187,19 @@ fun Background(backdrop: ImageBitmap?, c: Scheme, origin: Offset) {
             if (img == null) { drawRect(c.s); return@Canvas }
             val prev = previous
             if (prev == null) drawBaked(img)
-            else { drawBaked(prev); drawSweep(img, origin, sweep.value) }
+            else if (sweeping) { drawBaked(prev); drawSweep(img, origin, sweep.value) }
+            else { drawBaked(prev); drawBaked(img, alpha = (sweep.value / 1.35f).coerceIn(0f, 1f)) }
         }
     }
 }
 
 /** The baked background over the screen plus the 12% inset on every side. */
-private fun DrawScope.drawBaked(img: ImageBitmap) {
+private fun DrawScope.drawBaked(img: ImageBitmap, alpha: Float = 1f) {
     val w = size.width * 1.24f
     val h = size.height * 1.24f
     drawImage(img, srcOffset = IntOffset.Zero, srcSize = IntSize(img.width, img.height),
         dstOffset = IntOffset((-(w - size.width) / 2).roundToInt(), (-(h - size.height) / 2).roundToInt()),
-        dstSize = IntSize(w.roundToInt(), h.roundToInt()), filterQuality = FilterQuality.Low)
+        dstSize = IntSize(w.roundToInt(), h.roundToInt()), alpha = alpha, filterQuality = FilterQuality.Low)
 }
 
 /**

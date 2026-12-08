@@ -54,7 +54,21 @@ import kotlin.math.PI
 import kotlin.math.sin
 
 /** What the screen needs from a cover, prepared off the main thread. */
-class Visuals(val scheme: Scheme, val art: ImageBitmap?, val backdrop: ImageBitmap?, val artKey: Int)
+class Visuals(
+    val scheme: Scheme,
+    val art: ImageBitmap?,
+    val backdrop: ImageBitmap?,
+    /** Identifies the backdrop image (same cover → same key). */
+    val artKey: Int,
+    /**
+     * Changes when a *new* cover arrives (cover pop, background sweep). Refining the
+     * same song's cover (placeholder → full art) keeps it, so those animate quietly.
+     */
+    val popKey: Int = artKey,
+) {
+    fun withPop(key: Int) = if (key == popKey) this else Visuals(scheme, art, backdrop, artKey, key)
+    fun withArt(img: ImageBitmap) = Visuals(scheme, img, backdrop, artKey, popKey)
+}
 
 /**
  * The player, laid out like the userscript's widescreen stage (no queue yet):
@@ -72,7 +86,7 @@ fun NowPlayingScreen(np: NowPlaying?, v: Visuals, idle: Boolean, press: Press?, 
     val controlsAlpha by animateFloatAsState(if (idle) 0f else 1f, tween(600, easing = Ease.Css), label = "idle")
 
     Box(Modifier.fillMaxSize()) {
-        if (Perf.on(Perf.BACKGROUND)) Background(v.backdrop, c, artCenter)
+        if (Perf.on(Perf.BACKGROUND)) Background(v.backdrop, v.popKey, c, artCenter)
 
         // .np-viz: left −16px, bottom −12px, width 100% + 32px, height 34vh + 12px
         if (Perf.on(Perf.VISUALIZER)) BarsVisualizer(spectrum, v.scheme.viz, tick, Modifier
@@ -118,7 +132,7 @@ fun NowPlayingScreen(np: NowPlaying?, v: Visuals, idle: Boolean, press: Press?, 
             val metaW = min(cqw * 52, maxWidth - artSize - gap)
             Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(gap, Alignment.CenterHorizontally),
                 verticalAlignment = Alignment.CenterVertically) {
-                Cover(v.art, np?.track?.id ?: "", v.artKey, np?.playback?.playing == true, c, tick, spectrum,
+                Cover(v.art, np?.track?.id ?: "", v.popKey, np?.playback?.playing == true, c, tick, spectrum,
                     Modifier.size(artSize).onGloballyPositioned { artCenter = it.boundsInRoot().center })
                 Meta(np, c, tick, press, controlsAlpha, metaW, cqw, cqh)
             }

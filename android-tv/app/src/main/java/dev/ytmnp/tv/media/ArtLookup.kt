@@ -43,10 +43,22 @@ object ArtLookup {
     private const val CLOSE = 0.2f
     private const val LEAD = 0.07f
 
-    suspend fun find(ctx: Context, artist: String, album: String, title: String, shared: Bitmap?): Bitmap? = withContext(Dispatchers.IO) {
-        val key = "${norm(artist)}|${norm(album).ifEmpty { norm(title) }}"
+    private fun key(artist: String, album: String, title: String) = "${norm(artist)}|${norm(album).ifEmpty { norm(title) }}"
+    private fun file(ctx: Context, key: String) = File(File(ctx.cacheDir, "art-v2").apply { mkdirs() }, key.hashCode().toUInt().toString(16) + ".jpg")
+
+    /** The full cover if it's already cached (memory or disk), without touching the network. */
+    suspend fun peek(ctx: Context, artist: String, album: String, title: String): Bitmap? = withContext(Dispatchers.IO) {
+        val key = key(artist, album, title)
         memory.get(key)?.let { return@withContext it.bitmap }
-        val file = File(File(ctx.cacheDir, "art-v2").apply { mkdirs() }, key.hashCode().toUInt().toString(16) + ".jpg")
+        val file = file(ctx, key)
+        if (!file.exists()) return@withContext null
+        BitmapFactory.decodeFile(file.path)?.also { memory.put(key, Result(it)) }
+    }
+
+    suspend fun find(ctx: Context, artist: String, album: String, title: String, shared: Bitmap?): Bitmap? = withContext(Dispatchers.IO) {
+        val key = key(artist, album, title)
+        memory.get(key)?.let { return@withContext it.bitmap }
+        val file = file(ctx, key)
         val miss = File(file.path + ".none")
         if (file.exists()) BitmapFactory.decodeFile(file.path)?.let { memory.put(key, Result(it)); return@withContext it }
         if (miss.exists() && System.currentTimeMillis() - miss.lastModified() < 7 * 86_400_000L) {
