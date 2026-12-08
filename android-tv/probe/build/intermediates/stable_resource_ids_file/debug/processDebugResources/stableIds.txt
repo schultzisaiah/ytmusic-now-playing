@@ -1,0 +1,1 @@
+dev.ytmnp.probe:drawable/banner = 0x7f010000

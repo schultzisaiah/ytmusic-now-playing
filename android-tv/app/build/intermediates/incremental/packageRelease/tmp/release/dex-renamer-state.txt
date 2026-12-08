@@ -1,0 +1,4 @@
+#Tue Dec 08 00:09:47 CST 2026
+base.0=/Users/isaiah/GitCode/ytmusic-now-playing/android-tv/app/build/intermediates/dex/release/minifyReleaseWithR8/classes.dex
+path.0=classes.dex
+renamed.0=classes.dex

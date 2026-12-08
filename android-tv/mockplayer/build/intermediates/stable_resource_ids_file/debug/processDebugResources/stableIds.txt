@@ -1,0 +1,3 @@
+dev.ytmnp.mockplayer:drawable/thumb_up = 0x7f010002
+dev.ytmnp.mockplayer:drawable/thumb_down = 0x7f010001
+dev.ytmnp.mockplayer:drawable/banner = 0x7f010000

@@ -7,7 +7,7 @@
 // @downloadURL  https://raw.githubusercontent.com/schultzisaiah/ytmusic-now-playing/main/ytmusic-now-playing.user.js
 // @updateURL    https://raw.githubusercontent.com/schultzisaiah/ytmusic-now-playing/main/ytmusic-now-playing.user.js
 // @license      MIT
-// @version      3.9.4
+// @version      3.9.5
 // @description  A full-screen, album-art-driven "now playing" screen for YouTube Music in a Material 3 Expressive style: dynamic color from the cover, shape-morphing controls, wavy progress, spectrum analyzer and up-next queue. Press \ or click the monitor icon in the player bar.
 // @match        https://music.youtube.com/*
 // @grant        GM_xmlhttpRequest
@@ -38,7 +38,7 @@
   const PREF_KEY = 'ytmnp:prefs';
   const MODES = [['bars', 'Bars'], ['wave', 'Wave'], ['off', 'Off']];
   const SHAPES = [['cookie', 'Cookie'], ['rounded', 'Rounded'], ['circle', 'Circle']];
-  const prefs = { mode: 'bars', shape: 'cookie', queue: true, idleMs: 3000, autoOpen: true, autoMin: 3, awaySec: 10 };
+  const prefs = { mode: 'bars', shape: 'cookie', queue: true, idleMs: 3000, idleHoverMs: 10000, autoOpen: true, autoMin: 3, awaySec: 10 };
   try { Object.assign(prefs, JSON.parse(localStorage.getItem(PREF_KEY) || '{}')); } catch (e) { /* ignore */ }
   const savePrefs = () => { try { localStorage.setItem(PREF_KEY, JSON.stringify(prefs)); } catch (e) { /* ignore */ } };
 
@@ -573,7 +573,12 @@ ${PROPS}
     E.pg = E.pcan.getContext('2d');
     new ResizeObserver(sizeCanvas).observe(E.canvas);
     new ResizeObserver(sizeCanvas).observe(E.pcan);
-    E.root.addEventListener('mousemove', poke);
+    E.root.addEventListener('mousemove', () => { S.pointerIn = true; poke(); });
+    // The pointer resting on the page usually means someone's reading it, so idle waits longer;
+    // once it leaves the window (or the window loses focus) the short timeout applies again.
+    const pointerOut = () => { S.pointerIn = false; if (S.open && !E.root.classList.contains('np-idle')) armIdle(); };
+    document.documentElement.addEventListener('mouseleave', pointerOut);
+    window.addEventListener('blur', pointerOut);
     E.root.addEventListener('mousedown', poke);
     E.root.addEventListener('dblclick', (e) => { if (!e.target.closest('button,.np-qitem,.np-pcan')) toggleFs(); });
     document.addEventListener('fullscreenchange', () => {
@@ -666,6 +671,10 @@ ${PROPS}
   function poke() {
     if (!S.open) return;
     E.root.classList.remove('np-idle');
+    armIdle();
+  }
+
+  function armIdle() {
     clearTimeout(S.idleT);
     S.idleT = setTimeout(() => {
       E.root.classList.add('np-idle');
@@ -673,7 +682,7 @@ ${PROPS}
       E.hpanel.classList.remove('show');
       anchorQueue(true);
       setTimeout(() => { if (E.root.classList.contains('np-idle') && !S.qBrowsing) anchorQueue(true); }, 1300); // after rows finish resizing
-    }, prefs.idleMs);
+    }, S.pointerIn ? Math.max(prefs.idleMs, prefs.idleHoverMs) : prefs.idleMs);
   }
 
   function toast(msg, ms = 1800) {

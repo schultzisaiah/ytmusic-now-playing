@@ -14,7 +14,7 @@ One Tampermonkey userscript, `ytmusic-now-playing.user.js` (~2,000 lines, no bui
 
 | Section | What it does |
 |---|---|
-| prefs | `localStorage['ytmnp:prefs']`: `mode` (bars/wave/off), `shape` (cookie/rounded/circle), `queue`, `idleMs`, `autoOpen`, `autoMin` (idle-on-page minutes), `awaySec` (switch-away seconds) |
+| prefs | `localStorage['ytmnp:prefs']`: `mode` (bars/wave/off), `shape` (cookie/rounded/circle), `queue`, `idleMs` (pointer away), `idleHoverMs` (pointer resting on the page), `autoOpen`, `autoMin` (idle-on-page minutes), `awaySec` (switch-away seconds) |
 | shapes, icons | Polar shape generator (`blob`), SVG icon paths (Material Symbols), `h()` DOM helper |
 | styles | One big CSS string. Color roles are `@property`-registered so they animate. Spring easings are CSS `linear()` curves (`--spring`, `--spring-soft`) |
 | state / build UI | `S` (runtime state) and `E` (elements). The overlay is `#ytmnp`; all classes are `np-*` |
@@ -84,7 +84,7 @@ When adding a feature that touches YT Music's page, add a `HEALTH` entry, gate t
 - **The color-finder is shared with the Android TV app** (on the `android-tv` branch for now: `android-tv/app/.../ui/Palette.kt`, a straight port of `paletteFrom` / `scheme` / `vizStops`). Change both together, with the same numbers.
 - **Calm by default.** The control row is `dislike · prev · PLAY · next · like`, centred under the progress bar. Only Play is a filled shape; the others are icon buttons; thumbs are small and dim until active.
 - **Highlighting:** only the **Now playing** row is highlighted in the queue. The next-up row looks like every other row.
-- **Ambient idle (3 s):** controls, toolbar, Autoplay switch, history, durations and the empty-queue heading fade away; queue rows lose their cards; at the end of the queue the player glides to the true centre.
+- **Ambient idle (10 s with the pointer resting on the page, 3 s once it leaves the window or the window loses focus; someone with the pointer on the page is probably reading):** controls, toolbar, Autoplay switch, history, durations and the empty-queue heading fade away; queue rows lose their cards; at the end of the queue the player glides to the true centre.
 - **Song change:** letters tumble out and spring in; the background sweeps out from the cover with a **soft** edge; the cover's outline blooms and makes a **half** turn (quadratic-in / quartic-out, starting together with the sweep); the clock and timers roll digit by digit. The light rings that used to ripple out were removed on purpose.
 - **Cookie and the beat:** on a beat the scallops get at most 40% shallower (it must always read as a cookie), and the cover's size pulses separately.
 - **The queue panel behaves like YT Music's queue:** history + Now playing + Up next form one drag group; list rebuilds use FLIP so nothing jumps.
