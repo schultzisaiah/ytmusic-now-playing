@@ -24,6 +24,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
@@ -175,13 +176,17 @@ fun ShareCode(np: NowPlaying?, c: Scheme, idle: Boolean, enabled: Boolean, tick:
                 drawRoundRect(accent, mid - Offset(1.5f * cell * fs, 1.5f * cell * fs), Size(3 * cell * fs, 3 * cell * fs), CornerRadius(cell * fs))
             }
         }
-        // The label around the edge: laid out once, then only the layer turns.
+        // The label around the edge: laid out once, then only the layer turns. Offscreen, so the
+        // text is rasterised once into the layer and the finished image is what turns. Drawn
+        // straight at each new angle, every glyph snapped to the pixel grid on its own and the
+        // letters jostled (~0.4 px rms off the ring's rotation, up to 1.3 px, on the emulator).
         val glyphs = remember(labelStyle) { LABEL.map { measurer.measure(it.toString(), labelStyle) } }
         val sep = remember(labelStyle) { measurer.measure("·", labelStyle) }
         Canvas(Modifier.fillMaxSize().graphicsLayer {
             tick.value
             this.alpha = presence
             rotationZ = ((SystemClock.uptimeMillis() % TURN_MS.toLong()) / TURN_MS * 360).toFloat()
+            compositingStrategy = CompositingStrategy.Offscreen
         }) {
             val r = size.minDimension / 2
             val center = Offset(r, r)
