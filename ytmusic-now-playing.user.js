@@ -7,7 +7,7 @@
 // @downloadURL  https://raw.githubusercontent.com/schultzisaiah/ytmusic-now-playing/main/ytmusic-now-playing.user.js
 // @updateURL    https://raw.githubusercontent.com/schultzisaiah/ytmusic-now-playing/main/ytmusic-now-playing.user.js
 // @license      MIT
-// @version      3.11.7
+// @version      3.11.8
 // @description  A full-screen, album-art-driven "now playing" screen for YouTube Music (and music on YouTube) in a Material 3 Expressive style: dynamic color from the cover, shape-morphing controls, wavy progress, spectrum analyzer and up-next queue. Press \ or click the monitor icon in the player bar.
 // @match        https://music.youtube.com/*
 // @match        https://www.youtube.com/*
@@ -102,6 +102,22 @@
     let d = '';
     for (let i = 0; i < flat.length; i += 2) d += (i ? 'L' : 'M') + flat[i] + ' ' + flat[i + 1];
     p.setAttribute('d', d + 'Z');
+    if (/np-deco/.test(cls)) {
+      // A soft dark halo behind the shape, so it still reads when its color is close to the background's (a grey
+      // cover: grey shapes on grey). Round, so spinning with the shape changes nothing; drawn once with the shape,
+      // no live blur. Under the shape's own opacity it's only a faint shading on colorful backgrounds.
+      const id = 'ytmnp-halo-' + cls.slice(-1), g = document.createElementNS(NS, 'radialGradient');
+      g.setAttribute('id', id);
+      for (const [o, a] of [[0, 'var(--halo)'], [0.62, 'var(--halo)'], [0.8, 'calc(var(--halo) * .45)'], [1, '0']]) {
+        const st = document.createElementNS(NS, 'stop');
+        st.setAttribute('offset', String(o)); st.style.stopColor = '#000'; st.style.stopOpacity = a;
+        g.append(st);
+      }
+      const c = document.createElementNS(NS, 'circle');
+      c.setAttribute('cx', '50'); c.setAttribute('cy', '50'); c.setAttribute('r', '66'); c.setAttribute('fill', `url(#${id})`);
+      const defs = document.createElementNS(NS, 'defs'); defs.append(g);
+      s.append(defs, c);
+    }
     s.append(p);
     return s;
   }
@@ -153,7 +169,7 @@ ${PROPS}
 #ytmnp .np-bg img.on{opacity:1}
 @keyframes ytmnp-drift{0%{transform:scale(1) rotate(0)}50%{transform:scale(1.15) rotate(4deg) translate(-2%,1%)}100%{transform:scale(1.06) rotate(-3deg) translate(2%,-1%)}}
 #ytmnp .np-tint{position:absolute;inset:0;background:var(--s);opacity:.5}
-#ytmnp .np-deco{position:absolute;pointer-events:none}
+#ytmnp .np-deco{position:absolute;pointer-events:none;overflow:visible;--halo:.5}
 #ytmnp .np-deco path{transition:fill 1.4s ease}
 #ytmnp .np-deco.a{width:95vh;height:95vh;left:-30vh;bottom:-42vh;opacity:.42;animation:ytmnp-spin 150s linear infinite}
 #ytmnp .np-deco.a path{fill:var(--pc)}
