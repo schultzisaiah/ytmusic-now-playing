@@ -45,6 +45,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.min
 import androidx.compose.ui.unit.sp
+import androidx.compose.runtime.collectAsState
+import dev.ytmnp.tv.Prefs
 import dev.ytmnp.tv.media.NowPlaying
 import dev.ytmnp.tv.media.Spectrum
 import java.text.SimpleDateFormat
@@ -89,17 +91,22 @@ fun NowPlayingScreen(np: NowPlaying?, v: Visuals, idle: Boolean, press: Press?, 
     val vw = conf.screenWidthDp.dp / 100
     var artCenter by remember { mutableStateOf(Offset.Zero) }
     val controlsAlpha by animateFloatAsState(if (idle) 0f else 1f, tween(600, easing = Ease.Css), label = "idle")
+    val shape by Prefs.shape.collectAsState()
+    val vizOn by Prefs.visualizer.collectAsState()
+    val shareOn by Prefs.shareCode.collectAsState()
+    // The visualizer fades rather than pops when switched (the settings preview shows it live).
+    val vizAlpha by animateFloatAsState(if (vizOn) 1f else 0f, tween(600, easing = Ease.Css), label = "viz")
 
     Box(Modifier.fillMaxSize()) {
         if (Perf.on(Perf.BACKGROUND)) Background(v.backdrop, v.popKey, c, artCenter)
 
         // .np-viz: left −16px, bottom −12px, width 100% + 32px, height 34vh + 12px
-        if (Perf.on(Perf.VISUALIZER)) BarsVisualizer(spectrum, v.scheme.viz, tick, Modifier
+        if (Perf.on(Perf.VISUALIZER) && vizAlpha > 0f) BarsVisualizer(spectrum, v.scheme.viz, tick, Modifier
             .align(Alignment.BottomStart)
             .offset(x = (-16).px, y = 12.px)
             .requiredWidth(conf.screenWidthDp.dp + 32.px)
             .height(vh * 34 + 12.px)
-            .graphicsLayer { burnIn(tick) })
+            .graphicsLayer { burnIn(tick); alpha = vizAlpha })
 
         // .np-top: the clock, padding 26px 32px
         RollingText(clock(tick), TextStyle(fontFamily = Fonts.flex(ctx, 600, Sofa.Clock.value * 2, wdth = 110f), fontSize = Sofa.Clock,
@@ -110,7 +117,7 @@ fun NowPlayingScreen(np: NowPlaying?, v: Visuals, idle: Boolean, press: Press?, 
         val parts = QueueParts.of(np)
 
         // TV only: a QR code for the song, top-right (that corner belongs to the queue when there is one).
-        if (parts == null) ShareCode(np, c, idle, tick, Modifier.align(Alignment.TopEnd)
+        if (parts == null) ShareCode(np, c, idle, shareOn, tick, Modifier.align(Alignment.TopEnd)
             .padding(top = 18.px, end = 18.px).graphicsLayer { burnIn(tick) })
         val qw = queueWidth()
         val stageEndTarget = if (parts != null) qw + vw * QUEUE_GAP_VW else vw * 5
@@ -141,7 +148,7 @@ fun NowPlayingScreen(np: NowPlaying?, v: Visuals, idle: Boolean, press: Press?, 
             val metaW = min(cqw * 52, maxWidth - artSize - gap)
             Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(gap, Alignment.CenterHorizontally),
                 verticalAlignment = Alignment.CenterVertically) {
-                Cover(v.art, np?.track?.id ?: "", v.popKey, np?.playback?.playing == true, c, tick, spectrum,
+                Cover(v.art, np?.track?.id ?: "", v.popKey, np?.playback?.playing == true, c, tick, spectrum, shape,
                     Modifier.size(artSize).onGloballyPositioned { artCenter = it.boundsInRoot().center })
                 Meta(np, c, tick, press, controlsAlpha, metaW, cqw, cqh)
             }
@@ -203,7 +210,7 @@ private fun clock(tick: State<Long>): String {
 
 /** Every color role eases to the new cover's together (1.4 s ease, as the CSS @property transitions). */
 @Composable
-private fun animatedScheme(s: Scheme): Scheme {
+fun animatedScheme(s: Scheme): Scheme {
     @Composable fun a(c: Color) = animateColorAsState(c, tween(1400, easing = Ease.Css), label = "color").value
     return Scheme(a(s.p), a(s.onP), a(s.pc), a(s.onPc), a(s.sc), a(s.onSc), a(s.t), a(s.tc), a(s.onTc),
         a(s.s), a(s.s1), a(s.s2), a(s.s3), a(s.onS), a(s.onSv), a(s.out), a(s.inv), a(s.onInv), s.viz)

@@ -34,26 +34,56 @@ import kotlinx.coroutines.withTimeoutOrNull
 import dev.ytmnp.tv.media.ArtLookup
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.ytmnp.tv.media.NowPlayingRepo
+import dev.ytmnp.tv.Prefs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** Shared by the app and the screensaver: state, colors and backdrop from the cover, audio, and the access prompt. */
+/** Shared by the app, the overlay and the screensaver: state, colors and backdrop from the cover, audio, and the access prompt. */
 @Composable
 fun NowPlayingHost(idle: Boolean, press: Press?, onOpenSettings: (() -> Unit)?) {
-    val ctx = LocalContext.current
     val np by NowPlayingRepo.state.collectAsStateWithLifecycle()
     val access by NowPlayingRepo.access.collectAsStateWithLifecycle()
+    val visuals = rememberVisuals(np)
+    val spectrum = rememberSpectrum()
+    if (!access) AccessPrompt(onOpenSettings) else NowPlayingScreen(np, visuals, idle, press, spectrum)
+}
+
+/** The output-mix tap, running while the visualizer is on (once RECORD_AUDIO is granted; the activity asks for it). */
+@Composable
+fun rememberSpectrum(): Spectrum {
+    val ctx = LocalContext.current
+    val spectrum = remember { Spectrum() }
+    val on by Prefs.visualizer.collectAsStateWithLifecycle()
+    DisposableEffect(Unit) { onDispose { spectrum.stop() } }
+    LaunchedEffect(on) {
+        if (!on) { spectrum.stop(); return@LaunchedEffect }
+        while (!spectrum.running) { spectrum.start(ctx); delay(2000) }
+    }
+    return spectrum
+}
+
+/** Colors, cover and backdrop for what's playing, prepared off the main thread. */
+@Composable
+fun rememberVisuals(np: dev.ytmnp.tv.media.NowPlaying?): Visuals {
+    val ctx = LocalContext.current
     val art = np?.track?.art
     val track = np?.track
+    // The settings preview's made-up songs: their own covers, never looked up on iTunes.
+    val lookup = np?.pkg != Demo.PKG
     // Keyed on the art's fingerprint, not the song: YouTube sends the new title first and
     // the new art a moment later (keying on the song left the cover one track behind).
     // First frame: computed up front from what's known (no default colors, no settle delay),
     // so opening the overlay never shows a color transition.
-    val initial = remember { initialVisuals(track, art) }
+    val initial = remember { initialVisuals(track, art, lookup) }
     val visuals by produceState(initial, np?.track?.artSig, np?.track?.album) {
         if (art == null || track == null) { value = Visuals(Scheme.Default, null, null, 0); return@produceState }
         // Seen this song before: its finished visuals, right away (works even while YouTube still has the old art).
         TrackVisuals.get(track.id)?.let { done -> value = done; return@produceState }
+        if (!lookup) {
+            value = withContext(Dispatchers.Default) { VisualsCache.get(art, value) }.forTrack(track.id, track.artSig, true)
+            TrackVisuals.put(track.id, value)
+            return@produceState
+        }
         // A song change while showing: let YouTube settle (new title first, new art ~0.2 s later).
         // A new key restarts this, so it acts as a debounce.
         if (value.trackId != track.id) delay(300)
@@ -73,13 +103,7 @@ fun NowPlayingHost(idle: Boolean, press: Press?, onOpenSettings: (() -> Unit)?) 
         value = withContext(Dispatchers.Default) { VisualsCache.get(full ?: art, value) }.withPop(pop).forTrack(track.id, track.artSig, true)
         TrackVisuals.put(track.id, value)
     }
-    // The audio tap starts once RECORD_AUDIO is granted (the activity asks for it).
-    val spectrum = remember { Spectrum() }
-    DisposableEffect(Unit) { onDispose { spectrum.stop() } }
-    LaunchedEffect(Unit) {
-        while (!spectrum.running) { spectrum.start(ctx); delay(2000) }
-    }
-    if (!access) AccessPrompt(onOpenSettings) else NowPlayingScreen(np, visuals, idle, press, spectrum)
+    return visuals
 }
 
 /** Finished visuals per track, app-wide, so reopening the overlay (or replaying a song) is instant. */
@@ -90,9 +114,9 @@ private object TrackVisuals {
 }
 
 /** What to show on the very first frame: the song's finished visuals, else the placeholder. */
-private fun initialVisuals(track: dev.ytmnp.tv.media.Track?, art: Bitmap?): Visuals =
+private fun initialVisuals(track: dev.ytmnp.tv.media.Track?, art: Bitmap?, lookup: Boolean): Visuals =
     track?.let { TrackVisuals.get(it.id) }
-        ?: if (track != null && art != null) placeholder(track, art, null) else Visuals(Scheme.Default, null, null, 0)
+        ?: if (!lookup && track != null && art != null) VisualsCache.get(art, null).forTrack(track.id, track.artSig, true) else if (track != null && art != null) placeholder(track, art, null) else Visuals(Scheme.Default, null, null, 0)
 
 /** YouTube's image: colors and backdrop from it (sharp), the cover softly blurred. */
 private fun placeholder(track: dev.ytmnp.tv.media.Track, art: Bitmap, current: Visuals?): Visuals =

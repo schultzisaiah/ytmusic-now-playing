@@ -25,6 +25,7 @@ import androidx.savedstate.SavedStateRegistry
 import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
+import dev.ytmnp.tv.Prefs
 import dev.ytmnp.tv.Remote
 import dev.ytmnp.tv.media.NowPlayingRepo
 import dev.ytmnp.tv.ui.NowPlayingHost
@@ -40,7 +41,7 @@ import kotlinx.coroutines.delay
  *
  * The service sees every remote key, which gives a real idle timer: once you've
  * settled into listening (a music track, i.e. one with an album, playing and no remote
- * press for [settleMs]), the overlay appears. Dismissing it with Back snoozes it for
+ * press for [settleMs], 8 s by default; both are settings), the overlay appears. Dismissing it with Back snoozes it for
  * [BACK_SNOOZE_MS] or until the next track starts, whichever comes first. While it's up the service handles the remote itself (OK, ◀ ▶, ▲, like the
  * app) so YouTube never sees those keys; Back dismisses it, and Home or other
  * navigation keys dismiss it and pass through. Media keys always pass through.
@@ -56,7 +57,9 @@ class NowPlayingOverlayService : AccessibilityService() {
     private val remote = Remote()
     private var window: OverlayWindow? = null
     private var lastKey = SystemClock.uptimeMillis()
-    private var settleMs = SETTLE_MS
+    /** Debug override for the settle time (adb `--es do idle`); otherwise it's the setting. */
+    private var settleOverrideMs: Long? = null
+    private val settleMs get() = settleOverrideMs ?: Prefs.settleSec.value * 1000L
     private var nothingSince = 0L
     /** After Back: no auto-open on this track until this time. */
     private var snoozeTrack: String? = null
@@ -66,6 +69,7 @@ class NowPlayingOverlayService : AccessibilityService() {
         // Belt and braces: also request key filtering at runtime (the XML declares it too).
         serviceInfo = serviceInfo.apply { flags = flags or android.accessibilityservice.AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS }
         Log.i(TAG, "overlay service flags=${serviceInfo.flags} capabilities=${serviceInfo.capabilities}")
+        Prefs.init(this)
         NowPlayingRepo.start(this)
         registerReceiver(debug, IntentFilter(ACTION), "android.permission.DUMP", main, Context.RECEIVER_EXPORTED)
         main.post(check)
@@ -119,7 +123,8 @@ class NowPlayingOverlayService : AccessibilityService() {
             val now = SystemClock.uptimeMillis()
             val interactive = getSystemService(PowerManager::class.java).isInteractive
             val snoozed = snoozeTrack != null && np?.track?.id == snoozeTrack && now < snoozeUntil
-            val settled = window == null && playing && interactive && !snoozed && now - lastKey >= settleMs
+            // Turned off in the app's settings: never opens by itself.
+            val settled = window == null && Prefs.autoOpen.value && playing && interactive && !snoozed && now - lastKey >= settleMs
             if (settled && music) show()
             else if (settled && np != null && checkedSettle != lastKey to np.track.id) {
                 // One look per settle (and per track); no match → wait for the next settle.
@@ -204,7 +209,7 @@ class NowPlayingOverlayService : AccessibilityService() {
                     f.writeText(json)
                     Log.i(TAG, "shapes saved to $f")
                 }
-                "idle" -> { settleMs = i.getIntExtra("seconds", 8) * 1000L; Log.i(TAG, "opens after ${settleMs / 1000}s settled") }
+                "idle" -> { settleOverrideMs = i.getIntExtra("seconds", 8) * 1000L; Log.i(TAG, "opens after ${settleMs / 1000}s settled") }
             }
         }
     }
@@ -215,8 +220,6 @@ class NowPlayingOverlayService : AccessibilityService() {
     companion object {
         const val TAG = "YTMNP"
         const val ACTION = "dev.ytmnp.tv.OVERLAY"
-        /** "Settled": this long without a remote press while a music track plays. */
-        const val SETTLE_MS = 8_000L
         /** How long Back keeps it away, unless the next track starts sooner. */
         const val BACK_SNOOZE_MS = 3 * 60_000L
     }

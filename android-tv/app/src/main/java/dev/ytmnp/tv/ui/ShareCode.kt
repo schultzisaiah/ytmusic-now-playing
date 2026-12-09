@@ -71,13 +71,14 @@ private const val GAP = 1
  * input, then fades; it changes with every song and drifts with the screen.
  */
 @Composable
-fun ShareCode(np: NowPlaying?, c: Scheme, idle: Boolean, tick: State<Long>, modifier: Modifier = Modifier) {
+fun ShareCode(np: NowPlaying?, c: Scheme, idle: Boolean, enabled: Boolean, tick: State<Long>, modifier: Modifier = Modifier) {
     val track = np?.track ?: return
     if (track.title.isBlank()) return
     val ctx = LocalContext.current
     val url by produceState<String?>(null, track.id) {
         value = null
-        value = withTimeoutOrNull(8000) { SongLink.url(ctx, track.artist, track.album, track.title, track.art) }
+        // The settings preview's made-up songs never go out to iTunes.
+        value = (if (np.pkg == Demo.PKG) null else withTimeoutOrNull(8000) { SongLink.url(ctx, track.artist, track.album, track.title, track.art) })
             ?: SongLink.search(track.title, track.artist)
     }
     // Restart the timer on open, on a song change, and when the controls fade after a press.
@@ -86,20 +87,30 @@ fun ShareCode(np: NowPlaying?, c: Scheme, idle: Boolean, tick: State<Long>, modi
     val shown by remember { derivedStateOf { tick.value; !idle || SystemClock.uptimeMillis() - since < SHOW_MS } }
 
     // The code on screen: the last one built, so a song change can ripple the old dots away
-    // before the new ones arrive (instead of the whole badge blinking).
-    val code = remember(url) { url?.let { runCatching { Encoder.encode(it, ErrorCorrectionLevel.M).matrix }.getOrNull() } }
+    // before the new ones arrive (instead of the whole badge blinking). The settings preview's
+    // made-up songs get random modules instead: the same look, but nothing to scan.
+    val demo = np.pkg == Demo.PKG
+    val code = remember(url, demo) {
+        url?.let { if (demo) unscannable(it.hashCode()) else runCatching { Encoder.encode(it, ErrorCorrectionLevel.M).matrix }.getOrNull() }
+    }
     var showing by remember { mutableStateOf<Badge?>(null) }
     val ripple = remember { Animatable(0f) }
     LaunchedEffect(track.id) { ripple.animateTo(0f, tween(260, easing = Ease.Exit)) }
-    LaunchedEffect(code) {
+    LaunchedEffect(code, enabled) {
+        // Switched off: the entrance in reverse (dots spring away inward, the edge first).
+        if (!enabled) { ripple.animateTo(0f, tween(EXIT_MS, easing = LinearEasing)); return@LaunchedEffect }
         if (code == null) return@LaunchedEffect
-        if (ripple.value > 0f) ripple.animateTo(0f, tween(260, easing = Ease.Exit))
-        showing = Badge(code, url.hashCode())
+        if (showing?.code !== code) {
+            if (ripple.value > 0f) ripple.animateTo(0f, tween(260, easing = Ease.Exit))
+            showing = Badge(code, url.hashCode())
+        }
         ripple.animateTo(1f, tween(RIPPLE_MS, easing = LinearEasing))
     }
     val alpha by animateFloatAsState(if (shown && showing != null) 1f else 0f, tween(if (shown) 700 else 1200, easing = Ease.Css), label = "share")
+    // The pane and the label leave with the dots when it's switched off, and come back as they ripple in.
+    val presence by animateFloatAsState(if (enabled) 1f else 0f, tween(if (enabled) 500 else EXIT_MS, easing = Ease.Css), label = "sharePresence")
     val badge = showing
-    if (badge == null || alpha == 0f) return
+    if (badge == null || alpha == 0f || presence == 0f) return
 
     val pane = lerp(c.s, Color.Black, 0.2f).copy(alpha = 0.5f) // a deep, see-through surface tone
     val ink = c.onS.copy(alpha = 0.88f)                        // the screen's text color
@@ -109,6 +120,7 @@ fun ShareCode(np: NowPlaying?, c: Scheme, idle: Boolean, tick: State<Long>, modi
     val labelStyle = TextStyle(fontFamily = Fonts.flex(ctx, 600, 20f, wdth = 110f), fontSize = 10.sp, color = c.t.copy(alpha = 0.6f))
 
     Box(modifier.size(BADGE).graphicsLayer { this.alpha = alpha }) {
+        val paneAlpha = pane.alpha * presence
         // Pane and dots.
         Canvas(Modifier.fillMaxSize()) {
             val r = size.minDimension / 2
@@ -125,7 +137,7 @@ fun ShareCode(np: NowPlaying?, c: Scheme, idle: Boolean, tick: State<Long>, modi
             val codeRect = androidx.compose.ui.geometry.RoundRect(origin.x - GAP * cell, origin.y - GAP * cell,
                 origin.x + (n + GAP) * cell, origin.y + (n + GAP) * cell, CornerRadius(2.5f * cell))
             val codePath = androidx.compose.ui.graphics.Path().apply { addRoundRect(codeRect) }
-            drawPath(codePath, pane)
+            drawPath(codePath, pane.copy(alpha = paneAlpha))
             val reach = field / cell                            // in modules from the centre
             val p = ripple.value
             fun dot(x: Int, y: Int, color: Color, radius: Float) {
@@ -168,6 +180,7 @@ fun ShareCode(np: NowPlaying?, c: Scheme, idle: Boolean, tick: State<Long>, modi
         val sep = remember(labelStyle) { measurer.measure("·", labelStyle) }
         Canvas(Modifier.fillMaxSize().graphicsLayer {
             tick.value
+            this.alpha = presence
             rotationZ = ((SystemClock.uptimeMillis() % TURN_MS.toLong()) / TURN_MS * 360).toFloat()
         }) {
             val r = size.minDimension / 2
@@ -195,6 +208,21 @@ fun ShareCode(np: NowPlaying?, c: Scheme, idle: Boolean, tick: State<Long>, modi
 }
 
 private const val RIPPLE_MS = 1100
+/** Switching the code off: the ripple run backwards, a little quicker. */
+private const val EXIT_MS = 750
+
+/**
+ * A code-sized grid of random modules for the settings preview's made-up songs: it looks
+ * like the real thing (the badge draws the finder patterns), but it has no format or
+ * timing information, so there's nothing for a phone to scan. 33 modules, like a song link.
+ */
+private fun unscannable(seed: Int): ByteMatrix {
+    val n = 33
+    val m = ByteMatrix(n, n)
+    val r = java.util.Random(seed.toLong())
+    for (y in 0 until n) for (x in 0 until n) m.set(x, y, if (r.nextInt(100) < 48) 1 else 0)
+    return m
+}
 
 /** A dot's scale at ripple progress [p] for its distance [d] (0 centre .. 1 edge): spring in, outward. */
 private fun rippleScale(p: Float, d: Float): Float {

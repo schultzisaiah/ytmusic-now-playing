@@ -19,7 +19,7 @@ A Compose app (`dev.ytmnp.tv`) with three surfaces that share one screen (`ui/No
 
 - **`overlay/NowPlayingOverlayService`** is the main one for YouTube. An accessibility service sees remote keys. Once you've settled into a music track (one with an album; never videos) with no remote press for 8 s, it shows Now Playing as a non-focusable, **opaque** accessibility overlay over YouTube, which keeps playing. While it's up it handles OK, ◀ ▶ and ▲ itself. Back closes it and snoozes it until the next track (3 min at most). Home and other navigation keys close it and pass through; media keys pass through.
 
-- **`MainActivity`**, opened from the launcher. Remote: OK = play/pause, ◀ ▶ = previous/next, ▲ = like. The controls and times fade after 3 s (ambient idle); the first key press after that only wakes them. It keeps the screen on while music plays.
+- **`MainActivity`**, opened from the launcher: the settings screen (`ui/SettingsScreen`). A live preview of Now Playing (what's playing, or Mock Music's made-up songs drawn in code by `ui/Demo`, changing every 16 s, with a synthesized 104-bpm spectrum and a QR badge of random modules that looks real but can't be scanned) sits next to a short list: *Open by itself* (the overlay's auto-open) and *Idle for* (8 s / 15 s / 30 s / 1 min), *Cover shape* (Cookie / Rounded / Circle), *Visualizer* and *Song QR code* (switching it off plays its ripple-in backwards). Set-up rows appear only when notification access or the accessibility service is missing. The page takes the preview's cover colors. ◀ ▶ pick a choice, OK toggles or cycles. *Full screen* grows the preview into the real screen (remote: OK = play/pause, ◀ ▶ = previous/next, ▲ = like; controls fade after 3 s); Back shrinks it back. Settings live in `Prefs` (SharedPreferences + StateFlows), shared live with the overlay and the screensaver.
 - **`NowPlayingDream`**, the screensaver: the same screen, always idle. DreamService isn't a LifecycleOwner, so it supplies the lifecycle and saved-state owners Compose needs.
 
 How it maps to the userscript:
@@ -43,7 +43,7 @@ Ported from the userscript with its exact values. CSS px become dp at 0.5, becau
 **Sofa readability** (`ui/Sofa.kt`): at exact parity the secondary text came out at 6.5–9.5 sp, unreadable at TV distance. The hero type (title, cover, artist, clock) stays as designed. Secondary text gets a floor of ~12 sp (album 14, times 12, queue rows 13/11, "Up next" 16). Controls (×1.2), the progress bar (×1.4) and queue rows (×1.3) scale as units. Queue rows drop durations to keep the panel at 21vw. Every TV size lives in that one file, with its web equivalent noted.
 
 Deliberately left out:
-- **Wave visualizer and Rounded/Circle shapes:** the TV is locked to bars and the cookie for now.
+- **The wave visualizer:** the TV has bars or nothing. (The cover shapes are all there, with the web's .8 s overshooting morph; the rounded square gets its own cached blurred shadow.)
 - **The toolbar:** there's no pointer on a TV.
 - **The Autoplay switch and the "suggested" divider:** a media session has no Autoplay setting and doesn't mark suggestions.
 - **Reorder/remove:** Android's media controls can't do either. Jumping to a queue item (`skipToQueueItem`) is possible later with remote focus.

@@ -41,6 +41,12 @@ class Spectrum {
     /** Smoothed bass energy (40–130 Hz), 0..1. Drives the cover's beat. */
     var bass = 0f; private set
 
+    /**
+     * The settings preview with nothing playing: a made-up 104-bpm groove (kick, snare,
+     * off-beat hats, drifting chords) instead of the output mix, so the demo moves.
+     */
+    @Volatile var demo = false
+
     fun start(ctx: Context) {
         if (viz != null) return
         if (ctx.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return
@@ -78,7 +84,7 @@ class Spectrum {
     }
 
     private fun ensureBands(count: Int) {
-        if (count == n) return
+        if (count == n && bands.size == n) return
         n = count
         levels = FloatArray(n); peaks = FloatArray(n); hold = FloatArray(n); vel = FloatArray(n)
         val size = fft.size.toFloat()
@@ -92,6 +98,7 @@ class Spectrum {
 
     /** One frame: read the FFT, update levels/peaks for [count] bands. Returns false when silent/off. */
     fun frame(count: Int): Boolean {
+        if (demo) { demoFrame(count); return true }
         val v = viz
         if (v == null || !running) { bass *= 0.9f; decay(count); return false }
         ensureBands(count)
@@ -122,6 +129,35 @@ class Spectrum {
             else { vel[i] += 0.0009f; peaks[i] = max(0f, peaks[i] - vel[i]) }
         }
         return true
+    }
+
+    private fun demoFrame(count: Int) {
+        if (n != count) {
+            n = count
+            levels = FloatArray(n); peaks = FloatArray(n); hold = FloatArray(n); vel = FloatArray(n)
+            bands = Array(0) { FloatArray(2) } // the real bands are rebuilt when the tap takes over
+        }
+        val t = android.os.SystemClock.elapsedRealtime() / 1000.0
+        val beatLen = 60.0 / 104
+        val beat = floor(t / beatLen).toInt()
+        val ph = ((t % beatLen) / beatLen).toFloat()
+        val kick = kotlin.math.exp(-ph * 9f)
+        val snare = if (beat % 2 == 1) kotlin.math.exp(-ph * 7f) else 0f
+        val hat = kotlin.math.exp(-((ph + 0.5f) % 1f) * 14f)
+        bass += (0.42f + 0.5f * kick - bass) * 0.35f
+        for (i in 0 until n) {
+            val x = i.toFloat() / n
+            val wobble = (kotlin.math.sin(t * 2.1 + i * 0.7) * kotlin.math.sin(t * 1.37 + i * 0.31)).toFloat()
+            val chords = 0.2f * kotlin.math.sin(t * 0.9 + x * 9).toFloat().pow(2) * kotlin.math.exp(-((x - 0.4f) / 0.2f).pow(2))
+            var v = (0.6f * (1 - x).pow(0.6f) + 0.1f) * (0.82f + 0.18f * wobble) + chords +
+                kick * 0.35f * (1 - x).pow(6) + snare * 0.22f * kotlin.math.exp(-((x - 0.45f) / 0.15f).pow(2)) + hat * 0.3f * x * x
+            v = min(1f, v.coerceIn(0f, 1f).pow(1.45f) * (0.88f + 0.3f * x))
+            val l = levels[i]
+            levels[i] = if (v > l) l + (v - l) * 0.6f else l - (l - v) * 0.22f
+            if (levels[i] >= peaks[i]) { peaks[i] = levels[i]; hold[i] = 24f; vel[i] = 0f }
+            else if (hold[i] > 0) hold[i]--
+            else { vel[i] += 0.0009f; peaks[i] = max(0f, peaks[i] - vel[i]) }
+        }
     }
 
     private fun decay(count: Int) {

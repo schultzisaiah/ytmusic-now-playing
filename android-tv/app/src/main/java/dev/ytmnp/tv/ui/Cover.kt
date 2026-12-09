@@ -40,6 +40,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import kotlin.math.roundToInt
 import androidx.compose.ui.graphics.asAndroidColorFilter
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
@@ -50,6 +51,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import dev.ytmnp.tv.CoverShape
 import dev.ytmnp.tv.media.Spectrum
 import kotlin.math.PI
 import kotlin.math.cos
@@ -63,18 +65,25 @@ private const val TAU = (2 * PI).toFloat()
  * Per-frame cover shape state, as in the userscript's updateShape(): the cookie turns
  * slowly while playing; on a song change it blooms into an 8-petal flower (sin²
  * envelope over 1.4 s) and makes a half turn over 1.7 s (quadratic in, quartic out);
- * on the beat its scallops get up to 40% shallower.
+ * on the beat its scallops get up to 40% shallower. Changing the shape morphs the
+ * outline over .8 s with a little overshoot (the web's S key). Every shape (12
+ * scallops, 8 petals, the rounded square) maps onto itself after a half turn.
  */
 class CoverMotion {
     var rot = 0f
     private var last = 0L
     var burstT0 = -1_000_000L
     var burstRot = 0f
+    var shape: CoverShape? = null
+        private set
+    private var shapeFrom: CoverShape? = null
+    private var shapeT0 = -1_000_000L
 
     fun advance(nowMs: Long, playing: Boolean) {
         val dt = if (last == 0L) 0f else (nowMs - last).coerceIn(0, 100) / 1000f
         last = nowMs
-        if (playing) rot += 0.0012f * 60f * dt
+        // Only the cookie turns (a circle or a squircle turning would just look still or wobbly).
+        if (playing && shape == CoverShape.Cookie) rot += 0.0012f * 60f * dt
     }
 
     fun burst(nowMs: Long) {
@@ -83,18 +92,50 @@ class CoverMotion {
         burstRot = rot
     }
 
+    /** Switches shape, morphing from the current one (none on the first call). */
+    fun setShape(s: CoverShape, nowMs: Long) {
+        if (s == shape) return
+        if (shape != null) { shapeFrom = shape; shapeT0 = nowMs }
+        shape = s
+    }
+
+    /** The shape morph's raw progress, 0..1 (1 = settled). */
+    private fun morphT(nowMs: Long) = if (shapeFrom == null) 1f else ((nowMs - shapeT0) / 800f).coerceIn(0f, 1f)
+
+    /** How much the outline is the rounded square right now (for its square shadow). */
+    fun roundedness(nowMs: Long): Float {
+        val mix = easeOutBack(morphT(nowMs)).coerceIn(0f, 1f)
+        val to = if (shape == CoverShape.Rounded) 1f else 0f
+        val from = if (shapeFrom == CoverShape.Rounded) 1f else 0f
+        return if (morphT(nowMs) >= 1f) to else from + (to - from) * mix
+    }
+
+    private fun r(s: CoverShape?, t: Float, amp: Float): Float = when (s) {
+        CoverShape.Circle -> 1f
+        CoverShape.Rounded -> {
+            val c = kotlin.math.abs(cos(t)); val sn = kotlin.math.abs(sin(t))
+            (c.pow(4.5f) + sn.pow(4.5f)).pow(-1f / 4.5f)
+        }
+        else -> 1 - amp + amp * cos(12 * (t + rot))
+    }
+
     fun path(size: Size, nowMs: Long, bass: Float): Path {
-        val amp = 0.04f * (1 - 0.4f * ((bass - 0.5f) / 0.4f).coerceIn(0f, 1f))
+        val amp = amp(bass)
         val bt = (nowMs - burstT0) / 1400f
         val burst = if (bt in 0f..1f) sin(PI.toFloat() * bt).pow(2) else 0f
         val sp = (nowMs - burstT0) / 1700f
         val spin = if (sp in 0f..1f) PI.toFloat() * spinEase(sp) else 0f
+        val mt = morphT(nowMs)
+        val from = if (mt < 1f) shapeFrom else null
+        val mix = easeOutBack(mt)
+        if (mt >= 1f) shapeFrom = null
         val p = Path()
         // 96 points: smooth at TV size, and the outline is rebuilt every frame (cheaper to tessellate than 144).
         for (i in 0 until 96) {
             val t = i / 96f * TAU
             val ts = t - spin
-            var r = 1 - amp + amp * cos(12 * (ts + rot))
+            var r = r(shape, ts, amp)
+            if (from != null) { val r0 = r(from, ts, amp); r = r0 + (r - r0) * mix }
             if (burst > 0f) {
                 val f = 0.8f + 0.12f * cos(8 * (ts - burstRot))
                 r += (f - r) * burst * 0.85f
@@ -107,38 +148,47 @@ class CoverMotion {
         return p
     }
 
-    /** True during a song change's bloom and half turn, when the outline isn't a plain cookie. */
-    fun morphing(nowMs: Long) = (nowMs - burstT0) in 0..1700
+    /** True during a song change's bloom and half turn, or a shape morph: the outline isn't a settled shape. */
+    fun morphing(nowMs: Long) = (nowMs - burstT0) in 0..1700 || morphT(nowMs) < 1f
 
     /** The cookie's scallop depth for this bass level (at most 40% shallower on the beat). */
     fun amp(bass: Float) = 0.04f * (1 - 0.4f * ((bass - 0.5f) / 0.4f).coerceIn(0f, 1f))
 
     /**
-     * Steady state, the outline is a fixed cookie turned by −rot: a pre-rendered alpha mask
-     * (one per quantized scallop depth) rotated in texture space, instead of tessellating a
-     * new anti-aliased path every frame.
+     * Steady state, the outline is a fixed shape (the cookie turned by −rot): a pre-rendered
+     * alpha mask (per shape, and per quantized scallop depth for the cookie) rotated in
+     * texture space, instead of tessellating a new anti-aliased path every frame.
      */
     private val masks = HashMap<Int, android.graphics.Bitmap>()
     fun mask(bass: Float): android.graphics.Bitmap {
-        val level = (((0.04f - amp(bass)) / 0.016f) * 7).roundToInt().coerceIn(0, 7)
+        val s = shape ?: CoverShape.Cookie
+        val level = if (s != CoverShape.Cookie) -1 - s.ordinal
+            else (((0.04f - amp(bass)) / 0.016f) * 7).roundToInt().coerceIn(0, 7)
         return masks.getOrPut(level) {
-            val a = 0.04f - level / 7f * 0.016f
+            val a = 0.04f - level.coerceAtLeast(0) / 7f * 0.016f
             val n = 512
             val bmp = android.graphics.Bitmap.createBitmap(n, n, android.graphics.Bitmap.Config.ALPHA_8)
             val p = android.graphics.Path()
+            val savedRot = rot
+            rot = 0f
             for (i in 0 until 360) {
                 val t = i / 360f * TAU
-                val r = 1 - a + a * cos(12 * t)
+                val r = r(s, t, a)
                 val x = n * (0.5f + 0.5f * r * cos(t)); val y = n * (0.5f + 0.5f * r * sin(t))
                 if (i == 0) p.moveTo(x, y) else p.lineTo(x, y)
             }
+            rot = savedRot
             p.close()
             android.graphics.Canvas(bmp).drawPath(p, android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG))
             bmp
         }
     }
 
+    /** The mask's rotation in degrees: only the cookie turns. */
+    fun maskDegrees(): Float = if (shape == CoverShape.Cookie) -Math.toDegrees(rot.toDouble()).toFloat() else 0f
+
     private fun spinEase(x: Float) = if (x < 1f / 3) 4.5f * x * x else 1 - 0.5f * (1 - (x - 1f / 3) * 1.5f).pow(4)
+    private fun easeOutBack(x: Float) = 1 + 2.4f * (x - 1).pow(3) + 1.4f * (x - 1).pow(2)
 }
 
 /** A CSS blur's standard deviation as a RenderEffect radius (Skia: σ = 0.577·r + 0.5). */
@@ -153,9 +203,11 @@ fun Cover(
     c: Scheme,
     tick: State<Long>,
     spectrum: Spectrum,
+    shape: CoverShape,
     modifier: Modifier = Modifier,
 ) {
     val motion = remember { CoverMotion() }
+    motion.setShape(shape, android.os.SystemClock.elapsedRealtime()) // the ticker's clock
     val pop = remember { Animatable(1f) }
     val firstTrack = remember { booleanArrayOf(true) }
     val firstArt = remember { booleanArrayOf(true) }
@@ -199,6 +251,7 @@ fun Cover(
     val nativeFilter = remember(dim) { if (dim <= 0.001f) null else (filter.asAndroidColorFilter()) }
     // The glow and shadow gradients only change with the colors (and size), not per frame.
     val glows = remember { HashMap<Long, Brush>() }
+    val squareShadow = remember { HashMap<Size, ImageBitmap>() }
 
     // One canvas for glow, shadow and art. On a weak TV GPU the live blurs and the
     // per-frame path clip were the most expensive things on screen, so:
@@ -226,9 +279,15 @@ fun Cover(
             // .np-shadow: drop-shadow(0 34px 50px rgba(0,0,0,.55)), i.e. σ 25px, offset 34px down
             val shadowCenter = center + Offset(0f, 34.px.toPx())
             val shadowR = half * 0.96f + 3 * 25.px.toPx()
-            drawCircle(glows.getOrPut(half.toBits().toLong() shl 2 or 1) {
+            // Round shapes: a blurred disc. The rounded square: its own blurred outline, drawn once per size.
+            val square = motion.roundedness(now)
+            if (square < 1f) drawCircle(glows.getOrPut(half.toBits().toLong() shl 2 or 1) {
                 blurredDisc(shadowCenter, half * 0.96f, 25.px.toPx(), Color.Black.copy(alpha = 0.55f))
-            }, shadowR, shadowCenter)
+            }, shadowR, shadowCenter, alpha = 1f - square)
+            if (square > 0f) {
+                val img = squareShadow.getOrPut(size) { squircleShadow(size, 25.px.toPx()) }
+                drawImage(img, Offset(shadowCenter.x - img.width / 2f, shadowCenter.y - img.height / 2f), alpha = square.coerceAtMost(1f))
+            }
             if (Perf.on(Perf.COVER_CLIP) && !motion.morphing(now)) {
                 // Steady state: art masked by the rotated cookie mask, one quad per layer.
                 val mask = motion.mask(bass)
@@ -236,7 +295,7 @@ fun Cover(
                 val maskShader = android.graphics.BitmapShader(mask, android.graphics.Shader.TileMode.DECAL, android.graphics.Shader.TileMode.DECAL).apply {
                     setLocalMatrix(android.graphics.Matrix().apply {
                         setScale(size.width / mask.width, size.height / mask.height)
-                        postRotate(-Math.toDegrees(motion.rot.toDouble()).toFloat(), size.width / 2, size.height / 2)
+                        postRotate(motion.maskDegrees(), size.width / 2, size.height / 2)
                     })
                 }
                 drawIntoCanvas { cv ->
@@ -268,6 +327,30 @@ fun Cover(
             if (artShaders.size > 6) artShaders.keys.filter { it.first !== current && it.first !== previous }.forEach { artShaders.remove(it) }
         }
     }
+}
+
+/** The rounded square's drop shadow (rgba(0,0,0,.55), σ [sigma]) as an image, centred on the shape. */
+private fun squircleShadow(size: Size, sigma: Float): ImageBitmap {
+    val pad = (3 * sigma).roundToInt()
+    val w = size.width.roundToInt() + 2 * pad
+    val h = size.height.roundToInt() + 2 * pad
+    val bmp = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888)
+    val p = android.graphics.Path()
+    for (i in 0 until 360) {
+        val t = i / 360f * TAU
+        val c = kotlin.math.abs(cos(t)); val sn = kotlin.math.abs(sin(t))
+        val r = (c.pow(4.5f) + sn.pow(4.5f)).pow(-1f / 4.5f)
+        val x = pad + size.width * (0.5f + 0.5f * r * cos(t)); val y = pad + size.height * (0.5f + 0.5f * r * sin(t))
+        if (i == 0) p.moveTo(x, y) else p.lineTo(x, y)
+    }
+    p.close()
+    val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+        color = android.graphics.Color.argb(140, 0, 0, 0)
+        // BlurMaskFilter takes a radius; Skia's σ = 0.57735·r + 0.5.
+        maskFilter = android.graphics.BlurMaskFilter(((sigma - 0.5f) / 0.57735f).coerceAtLeast(1f), android.graphics.BlurMaskFilter.Blur.NORMAL)
+    }
+    android.graphics.Canvas(bmp).drawPath(p, paint)
+    return bmp.asImageBitmap()
 }
 
 /** The art as a native shader, scaled and centred like object-fit: cover. */
