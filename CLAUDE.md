@@ -1,6 +1,6 @@
 # CLAUDE.md: the `android-tv` branch
 
-This branch holds only the **Android TV / Google TV app** (in `android-tv/`): a native Now Playing screen and screensaver. Everything about building, installing, the modules (`app`, `mockplayer`, `probe`) and what the Google TV Streamer taught us is in [`android-tv/README.md`](android-tv/README.md).
+This branch holds only the **Android TV / Google TV app** (in `android-tv/`): **Playwall**, a native now-playing screen and screensaver. Everything about building, installing, the modules (`app`, `mockplayer`, `probe`) and what the Google TV Streamer taught us is in [`android-tv/README.md`](android-tv/README.md).
 
 ## Two independent branches
 

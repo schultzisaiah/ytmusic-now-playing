@@ -52,7 +52,7 @@
             </intent-filter>
         </service>
 
-        <!-- Now Playing as an overlay over YouTube (which stops if anything else comes to the front). -->
+        <!-- The now-playing screen as an overlay over YouTube (which stops if anything else comes to the front). -->
         <service
             android:name=".overlay.NowPlayingOverlayService"
             android:exported="true"

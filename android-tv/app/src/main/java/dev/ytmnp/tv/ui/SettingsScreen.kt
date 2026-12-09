@@ -103,7 +103,7 @@ import kotlin.math.sin
 private val Emphasized = CubicBezierEasing(0.2f, 0f, 0f, 1f)
 
 /**
- * What the launcher opens: a live preview of Now Playing (what's playing, or Mock Music's
+ * What the launcher opens: a live preview of the now-playing screen (what's playing, or Mock Music's
  * made-up songs when nothing is) next to a short list of settings. The page takes its
  * colors from the preview's cover, like the screen itself. Every change shows in the
  * preview at once. "Full screen" grows the preview to fill the TV; Back shrinks it back.
