@@ -7,7 +7,7 @@
 // @downloadURL  https://raw.githubusercontent.com/schultzisaiah/ytmusic-now-playing/main/ytmusic-now-playing.user.js
 // @updateURL    https://raw.githubusercontent.com/schultzisaiah/ytmusic-now-playing/main/ytmusic-now-playing.user.js
 // @license      MIT
-// @version      3.11.4
+// @version      3.11.5
 // @description  A full-screen, album-art-driven "now playing" screen for YouTube Music (and music on YouTube) in a Material 3 Expressive style: dynamic color from the cover, shape-morphing controls, wavy progress, spectrum analyzer and up-next queue. Press \ or click the monitor icon in the player bar.
 // @match        https://music.youtube.com/*
 // @match        https://www.youtube.com/*
@@ -158,9 +158,9 @@ ${PROPS}
 #ytmnp .np-deco.a path{fill:var(--pc)}
 #ytmnp .np-deco.b{width:62vh;height:62vh;right:-16vh;top:-24vh;opacity:.32;animation:ytmnp-spin 200s linear infinite reverse}
 #ytmnp .np-deco.b path{fill:var(--tc)}
-/* widescreen (wider than 16:10: cover left, text right): the Clover balances the cover from the bottom-right
-   and a smaller Sunny frames the clock in the top-left, clear of the cover. Up to 16:10 (stacked player) keeps the corners above. */
-@media (min-aspect-ratio:1601/1000){#ytmnp .np-deco.a{left:auto;right:-30vh}#ytmnp .np-deco.b{right:auto;left:-12vh;top:-17vh;width:44vh;height:44vh}}
+/* wider than 3:2 (widescreen with the cover left, and 16:10 / MacBook screens): the Clover balances the player from the
+   bottom-right and a smaller Sunny frames the clock in the top-left, clear of the cover. Up to 3:2 keeps the corners above. */
+@media (min-aspect-ratio:1501/1000){#ytmnp .np-deco.a{left:auto;right:-30vh}#ytmnp .np-deco.b{right:auto;left:-12vh;top:-17vh;width:44vh;height:44vh}}
 @keyframes ytmnp-spin{to{transform:rotate(360deg)}}
 #ytmnp .np-shade{position:absolute;inset:0;pointer-events:none;background:linear-gradient(to top,rgba(0,0,0,.45),rgba(0,0,0,0) 40%)}
 
