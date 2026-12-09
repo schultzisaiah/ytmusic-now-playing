@@ -118,7 +118,7 @@ When adding a feature that touches YT Music's page, add a `HEALTH` entry, gate t
 - **Ambient idle (10 s with the pointer resting on the page, 3 s once it leaves the window or the window loses focus; someone with the pointer on the page is probably reading):** controls, toolbar, Autoplay switch, history, durations and the empty-queue heading fade away; queue rows lose their cards; at the end of the queue the player glides to the true centre.
 - **Song change:** letters tumble out and spring in; the background sweeps out from the cover with a **soft** edge; the cover's outline blooms and makes a **half** turn (quadratic-in / quartic-out, starting together with the sweep); the clock and timers roll digit by digit. The light rings that used to ripple out were removed on purpose.
 - **Cookie and the beat:** on a beat the scallops get at most 40% shallower (it must always read as a cookie), and the cover's size pulses separately.
-- **The queue panel behaves like YT Music's queue:** history + Now playing + Up next form one drag group; list rebuilds use FLIP so nothing jumps.
+- **The queue panel behaves like YT Music's queue:** history + Now playing + Up next form one drag group; list rebuilds use FLIP so nothing jumps. **Up next rests level with the song title's top** (letters aligned; the cover's top when the player is stacked), idle or awake: waking only reveals history above and the rest below, without moving the heading (`queueRest()`; the list gets top padding when history is too short). An earlier version centred the idle rows on the player instead, and it landed in the wrong place for short queues.
 
 ## Testing
 

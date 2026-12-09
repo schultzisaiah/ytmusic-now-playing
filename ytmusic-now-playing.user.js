@@ -7,7 +7,7 @@
 // @downloadURL  https://raw.githubusercontent.com/schultzisaiah/ytmusic-now-playing/main/ytmusic-now-playing.user.js
 // @updateURL    https://raw.githubusercontent.com/schultzisaiah/ytmusic-now-playing/main/ytmusic-now-playing.user.js
 // @license      MIT
-// @version      3.11.8
+// @version      3.11.9
 // @description  A full-screen, album-art-driven "now playing" screen for YouTube Music (and music on YouTube) in a Material 3 Expressive style: dynamic color from the cover, shape-morphing controls, wavy progress, spectrum analyzer and up-next queue. Press \ or click the monitor icon in the player bar.
 // @match        https://music.youtube.com/*
 // @match        https://www.youtube.com/*
@@ -491,13 +491,6 @@ ${PROPS}
 @media (min-aspect-ratio:801/1000) and (max-aspect-ratio:8/5){
   #ytmnp.np-with-queue.np-idle.np-noup .np-center{transform:translateX(calc((var(--qw) - 2vw) / 2))}
 }
-/* At rest, the queue (heading + up to six fading rows) is centred where the player is (49vh, the stage's middle) instead of
-   hanging from the top: it slides down as the rows shrink and back up when the details return. Idle rows are 55px apart, the
-   heading's top sits 37px into the panel and the first row 41px below it; the faint sixth row counts half. */
-@media (min-aspect-ratio:801/1000) and (min-width:901px){
-  #ytmnp.np-with-queue.np-idle .np-queue{
-    transform:translateY(max(0px,calc(35vh - 37px - (41px + 55px * min(var(--qn,6),5.5) + 41px * var(--qdv,0)) / 2)))}
-}
 @media (max-width:900px){#ytmnp.np-with-queue .np-stage{padding-right:5vw}#ytmnp .np-queue{display:none}
   #ytmnp.np-with-queue.np-idle.np-noup .np-center{transform:none}}
 @media (max-aspect-ratio:1/1){#ytmnp .np-stage{padding-bottom:20vh}#ytmnp .np-deco.a{left:-40vh}}
@@ -575,6 +568,8 @@ ${PROPS}
     E.upHead = h('div', { class: 'np-qheadrow' }, h('div', { class: 'np-qhead', text: 'Up next' }),
       E.apLabel = h('label', { class: 'np-ap' }, h('span', { text: 'Autoplay' }), E.apSwitch));
     E.qscroll = h('div', { class: 'np-qscroll' }, E.prev, E.upHead, E.qlist);
+    // the title (and so the queue's resting place) moves with the window's size
+    window.addEventListener('resize', () => { if (S.open && !S.qBrowsing) requestAnimationFrame(() => anchorQueue(false)); });
     E.qscroll.addEventListener('scroll', () => {
       if (performance.now() < S.qProg) return;
       S.qBrowsing = E.qscroll.scrollTop < queueAnchor() - 4;
@@ -991,6 +986,7 @@ ${PROPS}
     E.artist.textContent = t.artist;
     E.album.textContent = [t.album, t.year].filter(Boolean).join('  ·  ');
     for (const el of [E.title, E.artist, E.album]) { el.classList.remove('np-out', 'np-in'); void el.offsetWidth; el.classList.add('np-in'); }
+    if (S.open && !S.qBrowsing) anchorQueue(true); // a title of another length starts higher or lower
   }
 
   /* Thumbs up/down mirror YT Music's own like buttons in the player bar. State comes from the renderer's
@@ -1387,7 +1383,23 @@ ${PROPS}
   }
 
   // Scroll position at which "Up next" sits at the top, with ~30 px of the last played track peeking above it.
-  function queueAnchor() { return E.prev.hidden ? 0 : Math.max(0, E.upHead.offsetTop - 30); }
+  /* "Up next" rests level with the top of the song title beside it (or with the cover's top when the player is
+     stacked), idle or not: waking only brings history in above it and the rest of the queue below, without moving it.
+     The panel scrolls to put it there, with room added above the list when the history is too short to reach. */
+  function queueRest() {
+    if (W.matchMedia('(max-aspect-ratio:4/5)').matches) return 30; // portrait: the queue is a band under the player
+    const center = E.artWrap.parentElement;
+    const stacked = getComputedStyle(center).flexDirection === 'column';
+    const top = stacked ? center.getBoundingClientRect().top : E.title.getBoundingClientRect().top + E.title.offsetHeight * TITLE_CAP;
+    return Math.max(24, Math.round(top - E.qscroll.getBoundingClientRect().top - E.upHead.offsetHeight * HEAD_CAP));
+  }
+  const TITLE_CAP = 0.1, HEAD_CAP = 0.36; // from each box's top to its letters' top, roughly, so the letters line up
+  function queueAnchor() {
+    const pad = parseFloat(E.qscroll.style.paddingTop) || 0, rest = queueRest();
+    const need = Math.max(0, rest - (E.upHead.offsetTop - pad));
+    if (Math.abs(need - pad) > 1) E.qscroll.style.paddingTop = need + 'px';
+    return Math.max(0, E.upHead.offsetTop - rest);
+  }
   function anchorQueue(smooth) {
     S.qBrowsing = false;
     S.qProg = performance.now() + (smooth ? 900 : 50);
@@ -1495,9 +1507,6 @@ ${PROPS}
     if (!q.length) out.push(h('li', { class: 'np-qempty', text: ap ? 'Nothing queued' : 'End of your queue. Turn on Autoplay to keep the music going.' }));
     else if (!ap) out.push(h('li', { class: 'np-qempty', text: 'End of your queue. Autoplay is off.' }));
     E.qlist.replaceChildren(...out);
-    // what's visible at rest (six rows; an Autoplay divider among them): centres the panel when idle (see CSS)
-    E.root.style.setProperty('--qn', String(Math.min(q.length, 6)));
-    E.root.style.setProperty('--qdv', q.slice(0, 6).some((x, i) => x.auto && (i === 0 || !q[i - 1].auto)) ? '1' : '0');
     E.qscroll.classList.toggle('np-noup', !q.length); // nothing up next: the heading also fades out when idle
     E.root.classList.toggle('np-noup', !q.length);      // ...and the player glides to the centre (see CSS)
     settleQueue(before, scrolled, snap);
