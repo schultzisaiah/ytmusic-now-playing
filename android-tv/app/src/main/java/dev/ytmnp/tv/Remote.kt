@@ -12,7 +12,9 @@ import dev.ytmnp.tv.ui.Press
 /**
  * Remote input for the now-playing screen, shared by the app and the overlay.
  * OK = play/pause · ◀ ▶ = previous/next · ▲ = like. The controls fade after 3 s
- * without input (ambient idle); the first key press after that only wakes them.
+ * without input (ambient idle); the first press after that only wakes them, except OK,
+ * which always plays/pauses at once. (TV departure from the web: the Streamer's remote has
+ * no play/pause button, and the screen is idle nearly all the time, so pausing took two presses.)
  */
 class Remote {
     var lastInput by mutableLongStateOf(SystemClock.uptimeMillis())
@@ -34,7 +36,7 @@ class Remote {
             else -> return false
         }
         poke()
-        if (wasIdle || action == null || repeatCount > 0) return true
+        if ((wasIdle && action != "play") || action == null || repeatCount > 0) return true
         when (action) {
             "play" -> NowPlayingRepo.playPause()
             "prev" -> NowPlayingRepo.previous()
