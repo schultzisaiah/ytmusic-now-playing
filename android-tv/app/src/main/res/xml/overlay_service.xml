@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Sees remote keys (for the idle timer and to drive the overlay). Can take a screenshot,
-     used once per settle on a track without an album to recognise YouTube's audio mode.
-     No window content, no gestures. -->
+<!-- Sees remote keys (for the idle timer and to drive the overlay). Can take screenshots:
+     a few small ones once per settle, to open only over a still screen (never a video) and,
+     for a track without an album, to recognise YouTube's audio mode. No window content, no gestures. -->
 <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
     android:accessibilityEventTypes="typeWindowStateChanged"
     android:accessibilityFeedbackType="feedbackGeneric"

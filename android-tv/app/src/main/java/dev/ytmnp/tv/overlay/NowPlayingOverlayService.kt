@@ -62,6 +62,7 @@ class NowPlayingOverlayService : AccessibilityService() {
     private var settleOverrideMs: Long? = null
     private val settleMs get() = settleOverrideMs ?: Prefs.settleSec.value * 1000L
     private var nothingSince = 0L
+    private var pausedSince = 0L
     /** After Back: no auto-open for the rest of this track. */
     private var snoozeTrack: String? = null
 
@@ -85,7 +86,27 @@ class NowPlayingOverlayService : AccessibilityService() {
         super.onDestroy()
     }
 
-    override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
+    /**
+     * The app in front, from window changes. Only activities count: the volume panel, toasts,
+     * dialogs and our own overlay also send window events but don't change what you're using.
+     * Null until the first one arrives (then opening isn't held back on it).
+     */
+    private var foreground: String? = null
+
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        if (event?.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
+        val pkg = event.packageName?.toString() ?: return
+        val cls = event.className?.toString() ?: return
+        val activity = runCatching { packageManager.getActivityInfo(android.content.ComponentName(pkg, cls), 0) }.isSuccess
+        if (activity && pkg != foreground) { foreground = pkg; Log.i(TAG, "foreground: $pkg") }
+    }
+
+    /** Whether the player's own app is the one in front (YouTube Music plays inside YouTube, so they count as one). */
+    private fun playerInFront(sessionPkg: String): Boolean {
+        val fg = foreground ?: return true
+        fun family(p: String) = if (p.startsWith("com.google.android.youtube")) "youtube" else p
+        return family(fg) == family(sessionPkg)
+    }
     override fun onInterrupt() {}
 
     override fun onKeyEvent(event: KeyEvent): Boolean {
@@ -122,9 +143,13 @@ class NowPlayingOverlayService : AccessibilityService() {
             val playing = np?.playback?.playing == true
             val now = SystemClock.uptimeMillis()
             val interactive = getSystemService(PowerManager::class.java).isInteractive
+            // Back's snooze lasts for that track only: a different one ends it (so going back to it later opens again).
+            if (snoozeTrack != null && np != null && np.track.id != snoozeTrack) snoozeTrack = null
             val snoozed = snoozeTrack != null && np?.track?.id == snoozeTrack
-            // Turned off in the app's settings: never opens by itself.
-            val settled = window == null && Prefs.autoOpen.value && playing && interactive && !snoozed && now - lastKey >= settleMs
+            // Turned off in the app's settings: never opens by itself. Only over the player's own
+            // app: music keeps playing while you browse or sit in Settings, and that's no time to pop up.
+            val settled = window == null && Prefs.autoOpen.value && playing && interactive && !snoozed &&
+                now - lastKey >= settleMs && np != null && playerInFront(np.pkg)
             if (settled && np != null && checkedSettle != lastKey to np.track.id) {
                 // One look per settle (and per track): a still screen (and, without an album,
                 // YouTube's audio-mode layout) opens it; otherwise wait for the next settle.
@@ -133,7 +158,11 @@ class NowPlayingOverlayService : AccessibilityService() {
             }
             if (window != null) {
                 nothingSince = if (np == null) (if (nothingSince == 0L) now else nothingSince) else 0L
+                pausedSince = if (np != null && !playing) (if (pausedSince == 0L) now else pausedSince) else 0L
                 if (nothingSince != 0L && now - nothingSince > 10_000) hide()
+                // Paused (from a phone, the queue ran out, YouTube's "still watching?"): don't sit
+                // there keeping the TV awake over a prompt you can't see. Resuming opens it again.
+                else if (pausedSince != 0L && now - pausedSince > PAUSED_CLOSE_MS) { Log.i(TAG, "overlay: paused a while, closing"); hide() }
                 // Playback moved on to a video (no album, not audio mode): get out of the way.
                 else if (np != null && !music) { Log.i(TAG, "overlay: not a music track, closing"); hide() }
             }
@@ -253,6 +282,8 @@ class NowPlayingOverlayService : AccessibilityService() {
         /** Screenshots that must match (no moving picture) before it opens by itself, and their spacing. */
         const val STILL_SHOTS = 3
         const val STILL_GAP_MS = 700L
+        /** Paused this long with the overlay up: close it and let the TV idle and sleep as usual. */
+        const val PAUSED_CLOSE_MS = 90_000L
     }
 }
 

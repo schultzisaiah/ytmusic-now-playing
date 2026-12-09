@@ -48,27 +48,38 @@ object AudioModeLayout {
 
 /**
  * Tells a moving picture from a still screen with two small (192×108) screenshots taken
- * a moment apart: the share of pixels that changed noticeably. YouTube's music screens
- * (album art, audio mode) only move a progress bar by a pixel or so; video changes far more,
- * even a talking head in front of a plain wall.
+ * a moment apart: the share of pixels that changed noticeably. Video changes far more than
+ * [MOVING], even a talking head in front of a plain wall.
+ *
+ * The band under the centred card ([TEXT_TOP]–[TEXT_BOTTOM] of the height) is left out:
+ * YouTube's player scrolls a long title there. Measured on the Streamer in audio mode: 0.67%
+ * changed over the whole screen, nearly all in rows 64–68%; 0.05% without the band.
  */
 object ScreenMotion {
     const val W = 192
     const val H = 108
     /** A pixel counts as changed past this summed RGB difference (ignores dithering and scaling noise). */
     private const val PIXEL = 30
-    /** Moving if more than this share of pixels changed: ~80 px; a progress bar moves a handful. */
+    /** Moving if more than this share of the measured pixels changed (~70 px). */
     const val MOVING = 0.004f
+    /** The title and channel under the card, where YouTube scrolls a long title. */
+    private const val TEXT_TOP = 0.60f
+    private const val TEXT_BOTTOM = 0.76f
 
     fun changed(a: Bitmap, b: Bitmap): Float {
-        val n = W * H
-        val pa = IntArray(n).also { a.getPixels(it, 0, W, 0, 0, W, H) }
-        val pb = IntArray(n).also { b.getPixels(it, 0, W, 0, 0, W, H) }
+        val pa = IntArray(W * H).also { a.getPixels(it, 0, W, 0, 0, W, H) }
+        val pb = IntArray(W * H).also { b.getPixels(it, 0, W, 0, 0, W, H) }
+        val skip = (H * TEXT_TOP).toInt() until (H * TEXT_BOTTOM).toInt()
         var count = 0
-        for (i in 0 until n) {
-            val p = pa[i]; val q = pb[i]
-            val d = abs((p shr 16 and 255) - (q shr 16 and 255)) + abs((p shr 8 and 255) - (q shr 8 and 255)) + abs((p and 255) - (q and 255))
-            if (d > PIXEL) count++
+        var n = 0
+        for (y in 0 until H) {
+            if (y in skip) continue
+            for (x in 0 until W) {
+                val p = pa[y * W + x]; val q = pb[y * W + x]
+                val d = abs((p shr 16 and 255) - (q shr 16 and 255)) + abs((p shr 8 and 255) - (q shr 8 and 255)) + abs((p and 255) - (q and 255))
+                if (d > PIXEL) count++
+                n++
+            }
         }
         return count.toFloat() / n
     }
