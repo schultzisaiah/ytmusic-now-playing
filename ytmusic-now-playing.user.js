@@ -7,7 +7,7 @@
 // @downloadURL  https://raw.githubusercontent.com/schultzisaiah/ytmusic-now-playing/main/ytmusic-now-playing.user.js
 // @updateURL    https://raw.githubusercontent.com/schultzisaiah/ytmusic-now-playing/main/ytmusic-now-playing.user.js
 // @license      MIT
-// @version      3.11.2
+// @version      3.11.3
 // @description  A full-screen, album-art-driven "now playing" screen for YouTube Music (and music on YouTube) in a Material 3 Expressive style: dynamic color from the cover, shape-morphing controls, wavy progress, spectrum analyzer and up-next queue. Press \ or click the monitor icon in the player bar.
 // @match        https://music.youtube.com/*
 // @match        https://www.youtube.com/*
@@ -183,7 +183,7 @@ ${PROPS}
 @keyframes ytmnp-pop{from{transform:scale(.86)}to{transform:scale(1)}}
 
 /* ---- text */
-#ytmnp .np-meta{flex:1 1 auto;min-width:0;max-width:52cqw;display:flex;flex-direction:column;align-items:flex-start;gap:1.4vh}
+#ytmnp .np-meta{flex:1 1 auto;min-width:0;max-width:52cqw;display:flex;flex-direction:column;align-items:flex-start;gap:1.4vh;position:relative}
 #ytmnp .np-title{font-size:min(5.4cqw,8.6cqh);line-height:1.04;font-weight:750;letter-spacing:-.02em;margin:.4vh 0 0;width:100%;
   font-variation-settings:"ROND" 100,"wdth" 100;
   display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;text-wrap:balance;padding-bottom:.06em}
@@ -204,6 +204,9 @@ ${PROPS}
   transition:border-radius .55s var(--spring),width .55s var(--spring),background-color .25s ease,color .25s ease}
 #ytmnp .np-btn svg{fill:currentColor}
 #ytmnp .np-controls{--b:clamp(46px,9cqh,72px);display:flex;align-items:center;justify-content:center;gap:8px;width:min(100%,640px);margin-top:1cqh;transition:opacity .6s ease}
+/* side by side, only title → progress is centred on the cover: the controls are faded out most of the time (np-idle), so they
+   hang below (same spacing) instead of pushing the text up, and sit a little low when they show. Stacked layouts keep them in the flow. */
+#ytmnp .np-meta>.np-controls{position:absolute;top:100%;left:0;margin-top:calc(1.4vh + 1cqh)}
 #ytmnp .np-controls .np-btn{height:var(--b);width:var(--b);border-radius:calc(var(--b)/2);background:transparent;color:var(--on-s)}
 #ytmnp .np-controls .np-btn svg{width:calc(var(--b)*.42);height:calc(var(--b)*.42)}
 #ytmnp .np-controls .np-btn:hover{background:color-mix(in srgb,var(--on-s) 10%,transparent)}
@@ -443,6 +446,7 @@ ${PROPS}
   #ytmnp .np-album{font-size:clamp(13px,min(2.6cqw,2.2cqh),18px)}
   #ytmnp .np-progress{width:min(100%,560px);margin-top:1cqh}
   #ytmnp .np-controls{--b:clamp(44px,7.4cqh,68px);width:min(100%,560px)}
+  #ytmnp .np-meta>.np-controls{position:static;margin-top:1cqh}
 }
 @container stage (aspect-ratio < 1.3) and (max-height:600px){
   #ytmnp .np-album{display:none}
