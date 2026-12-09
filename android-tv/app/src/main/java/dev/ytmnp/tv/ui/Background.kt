@@ -213,8 +213,8 @@ fun Background(backdrop: ImageBitmap?, popKey: Int, c: Scheme, origin: Offset) {
  * .np-deco: two slowly spinning Material 3 Expressive shapes, an 8-leaf Clover in the
  * primary container color (95vh, 150 s per turn) and Sunny in the tertiary
  * container color (200 s per turn the other way). Placement follows the layout, as on
- * the web: widescreen (> 16:10) puts the Clover bottom-right and a smaller Sunny
- * top-left, around the clock; up to 16:10 they sit bottom-left and top-right. The web version draws the
+ * the web: wider than 3:2 (widescreen, and 16:10) puts the Clover bottom-right and a smaller Sunny
+ * top-left, around the clock; up to 3:2 they sit bottom-left and top-right. The web version draws the
  * same outlines (exported from these, see [decoOutlines]).
  *
  * Cheap on a weak TV GPU: each shape is baked once as a white half-resolution mask only
@@ -239,13 +239,13 @@ private fun SpinningShapes(c: Scheme) {
             }
         }
         val w = size.width; val h = size.height
-        if (w / h > 1.6f) {
+        if (w / h > 1.5f) {
             // Widescreen (cover left, text right): the Clover balances the cover from the
             // bottom-right; a smaller Sunny frames the clock top-left, clear of the cover.
             shape(0, 95 * vh, Offset(w + 30 * vh - 95 * vh, h + 42 * vh - 95 * vh), a, c.pc.copy(alpha = 0.42f))
             shape(1, 44 * vh, Offset(-12 * vh, -17 * vh), b, c.tc.copy(alpha = 0.32f))
         } else {
-            // Up to 16:10 (stacked player): the web's original corners.
+            // Up to 3:2 (iPad-shaped, stacked player): the web's original corners.
             // .np-deco.a: 95vh, left −30vh, bottom −42vh, pc @ .42 (8-leaf Clover)
             shape(0, 95 * vh, Offset(-30 * vh, h + 42 * vh - 95 * vh), a, c.pc.copy(alpha = 0.42f))
             // .np-deco.b: 62vh, right −16vh, top −24vh, tc @ .32 (Sunny)
