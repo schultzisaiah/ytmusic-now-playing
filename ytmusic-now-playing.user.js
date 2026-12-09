@@ -7,7 +7,7 @@
 // @downloadURL  https://raw.githubusercontent.com/schultzisaiah/ytmusic-now-playing/main/ytmusic-now-playing.user.js
 // @updateURL    https://raw.githubusercontent.com/schultzisaiah/ytmusic-now-playing/main/ytmusic-now-playing.user.js
 // @license      MIT
-// @version      3.11.5
+// @version      3.11.6
 // @description  A full-screen, album-art-driven "now playing" screen for YouTube Music (and music on YouTube) in a Material 3 Expressive style: dynamic color from the cover, shape-morphing controls, wavy progress, spectrum analyzer and up-next queue. Press \ or click the monitor icon in the player bar.
 // @match        https://music.youtube.com/*
 // @match        https://www.youtube.com/*
@@ -147,8 +147,9 @@ ${PROPS}
 
 /* ---- background: blurred cover, tonal tint, floating Material shapes */
 #ytmnp .np-bg{position:absolute;inset:-12%;animation:ytmnp-drift 60s ease-in-out infinite alternate}
-#ytmnp .np-bg img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;
-  filter:blur(90px) saturate(1.4) brightness(.55);transition:opacity 2s ease}
+#ytmnp .np-bg img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity 2s ease}
+/* the cover arrives already blurred (blurredBg); a live blur only if that wasn't possible */
+#ytmnp .np-bg img.np-live{filter:blur(90px) saturate(1.4) brightness(.55)}
 #ytmnp .np-bg img.on{opacity:1}
 @keyframes ytmnp-drift{0%{transform:scale(1) rotate(0)}50%{transform:scale(1.15) rotate(4deg) translate(-2%,1%)}100%{transform:scale(1.06) rotate(-3deg) translate(2%,-1%)}}
 #ytmnp .np-tint{position:absolute;inset:0;background:var(--s);opacity:.5}
@@ -1047,10 +1048,11 @@ ${PROPS}
     if (big && big !== S.artUrl) { S.artUrl = big; loadArt(big, t.art); }
   }
 
-  function crossfade(a, b, url) {
+  function crossfade(a, b, url, live) {
     const on = a.classList.contains('on') ? a : b;
     const off = on === a ? b : a;
     off.src = url;
+    if (live !== undefined) off.classList.toggle('np-live', live);
     off.classList.add('on');
     on.classList.remove('on');
   }
@@ -1061,7 +1063,7 @@ ${PROPS}
     S.burstT0 = performance.now(); S.burstRot = S.shapeRot;
   }
   // The new cover spreads across the background in a widening, soft-edged circle centred on the album art.
-  function sweepBg(url) {
+  function sweepBg(url, live) {
     const incoming = E.bgA.classList.contains('on') ? E.bgB : E.bgA;
     const outgoing = incoming === E.bgA ? E.bgB : E.bgA;
     const br = E.bgWrap.getBoundingClientRect(), ar = E.artWrap.getBoundingClientRect();
@@ -1069,6 +1071,7 @@ ${PROPS}
     incoming.style.setProperty('--ox', (((cx - br.left) / br.width) * 100).toFixed(1) + '%');
     incoming.style.setProperty('--oy', (((cy - br.top) / br.height) * 100).toFixed(1) + '%');
     incoming.src = url;
+    incoming.classList.toggle('np-live', live);
     incoming.style.zIndex = '2'; outgoing.style.zIndex = '1';
     incoming.classList.remove('np-reveal'); void incoming.offsetWidth;
     incoming.classList.add('on', 'np-reveal');
@@ -1078,15 +1081,19 @@ ${PROPS}
 
   function loadArt(url, fallback) {
     const img = new Image();
+    const bg = blurredBg(smallArt(fallback || url)).then((src) => ({ src, live: false }), () => ({ src: url, live: true }));
     img.onload = () => {
       if (S.artUrl !== url) return;
       // a missing maxresdefault.jpg is a 404 that still sends an image (YouTube's grey 120×90 "…" placeholder)
       if (/ytimg\.com\/vi/.test(url) && img.naturalWidth <= 120) { img.onerror(); return; }
-      const first = !E.artA.classList.contains('on') && !E.artB.classList.contains('on');
-      crossfade(E.artA, E.artB, url);
-      if (first || !S.open) crossfade(E.bgA, E.bgB, url); else { sweepBg(url); if (S.burstWait) { clearTimeout(S.burstWait); S.burstWait = 0; startBurst(); } }
-      E.artWrap.classList.remove('np-swap'); void E.artWrap.offsetWidth; E.artWrap.classList.add('np-swap');
-      extractPalette(smallArt(fallback || url));
+      bg.then(({ src, live }) => {
+        if (S.artUrl !== url) return;
+        const first = !E.artA.classList.contains('on') && !E.artB.classList.contains('on');
+        crossfade(E.artA, E.artB, url);
+        if (first || !S.open) crossfade(E.bgA, E.bgB, src, live); else { sweepBg(src, live); if (S.burstWait) { clearTimeout(S.burstWait); S.burstWait = 0; startBurst(); } }
+        E.artWrap.classList.remove('np-swap'); void E.artWrap.offsetWidth; E.artWrap.classList.add('np-swap');
+        extractPalette(smallArt(fallback || url));
+      });
     };
     img.onerror = () => {
       if (fallback && fallback !== url && S.artUrl === url) { S.artUrl = fallback; loadArt(fallback, null); }
@@ -1107,6 +1114,35 @@ ${PROPS}
     return fetch(url, { mode: 'cors' }).then((r) => r.blob()).then((b) => createImageBitmap(b));
   }
 
+  // The background is the cover blurred once into a small image, not blurred live: a 90px CSS blur on a layer
+  // bigger than the screen, re-masked on every frame of the sweep, flickered black on a full-screen Retina
+  // MacBook (2056×1329 at 2×: ~17M pixels a frame). After that much blur, ~160px holds all the detail there is.
+  const BG_PX = 160, bgCache = new Map();
+  function blurredBg(src) {
+    if (!src) return Promise.reject(new Error('no art'));
+    let p = bgCache.get(src);
+    if (p) { bgCache.delete(src); bgCache.set(src, p); return p; }
+    p = getBitmap(src).then((bmp) => new Promise((res, rej) => {
+      const vw = window.innerWidth || 1600, vh = window.innerHeight || 900; // .np-bg is the screen plus 12% on each side
+      const w = vw >= vh ? BG_PX : Math.round(BG_PX * vw / vh), h = vw >= vh ? Math.round(BG_PX * vh / vw) : BG_PX;
+      const c = document.createElement('canvas'); c.width = w; c.height = h;
+      const x = c.getContext('2d');
+      if (!x || !('filter' in x)) { rej(new Error('no canvas filter')); return; }
+      x.filter = `blur(${(90 * w / (vw * 1.24)).toFixed(2)}px) saturate(1.4) brightness(.55)`;
+      x.imageSmoothingQuality = 'high';
+      const k = Math.max(w / bmp.width, h / bmp.height), dw = bmp.width * k, dh = bmp.height * k; // object-fit: cover
+      x.drawImage(bmp, (w - dw) / 2, (h - dh) / 2, dw, dh);
+      c.toBlob((b) => (b ? res(URL.createObjectURL(b)) : rej(new Error('blob'))));
+    }));
+    bgCache.set(src, p);
+    p.catch(() => bgCache.delete(src));
+    if (bgCache.size > 6) { // the oldest: not on screen any more (only the last two ever are)
+      const [old, op] = bgCache.entries().next().value;
+      bgCache.delete(old); op.then((u) => URL.revokeObjectURL(u), () => {});
+    }
+    return p;
+  }
+
   // The next song's cover and colours, fetched ahead (from its queue thumbnail, the same image), so a song
   // change between albums doesn't wait for two downloads before it can start.
   function prefetchArt(u) {
@@ -1114,7 +1150,7 @@ ${PROPS}
     if (!big || S.prefetched === big) return;
     S.prefetched = big;
     new Image().src = big;
-    if (small) warmPalette(small).catch(() => {});
+    if (small) { warmPalette(small).catch(() => {}); blurredBg(small).catch(() => {}); }
   }
   // A cover's palette, computed once (concurrent asks share the download).
   const palPending = new Map();
