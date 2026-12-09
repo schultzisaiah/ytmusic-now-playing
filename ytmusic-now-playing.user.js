@@ -7,7 +7,7 @@
 // @downloadURL  https://raw.githubusercontent.com/schultzisaiah/ytmusic-now-playing/main/ytmusic-now-playing.user.js
 // @updateURL    https://raw.githubusercontent.com/schultzisaiah/ytmusic-now-playing/main/ytmusic-now-playing.user.js
 // @license      MIT
-// @version      3.11.3
+// @version      3.11.4
 // @description  A full-screen, album-art-driven "now playing" screen for YouTube Music (and music on YouTube) in a Material 3 Expressive style: dynamic color from the cover, shape-morphing controls, wavy progress, spectrum analyzer and up-next queue. Press \ or click the monitor icon in the player bar.
 // @match        https://music.youtube.com/*
 // @match        https://www.youtube.com/*
@@ -459,6 +459,11 @@ ${PROPS}
   #ytmnp .np-stage{padding-left:3vw}
   #ytmnp.np-with-queue .np-stage{padding-right:calc(var(--qw) + 1vw)}
   #ytmnp .np-queue{padding-right:24px;padding-left:8px}
+}
+/* iPad landscape and squarer (up to 3:2): the queue is only a preview, so it stays slim and the player gets the room.
+   At 25vw the stage stays squarer than 1.3 here, so the player keeps its stacked layout (16:10 keeps the wider panel for that reason). */
+@media (min-aspect-ratio:801/1000) and (max-aspect-ratio:3/2){
+  #ytmnp{--qw:clamp(300px,25vw,480px)}
 }
 /* End of the queue, at rest: the empty panel slides away and the player glides to the true centre. The block is
    shifted sideways (half the queue's extra right padding) rather than re-laid out, so stacked layouts stay stacked. */

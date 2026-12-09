@@ -90,7 +90,7 @@ All of these were verified on the live site in Dec 2026. When something breaks a
 - **Long idle transitions override hover.** The idle state uses a 1.2 s opacity transition; hover states that need to be snappy set their own `transition`.
 - **Symmetric shapes don't read as spinning.** The 12-scallop cookie looks the same every 30°. The track-change spin is a half turn, so every shape (12 scallops, 8 petals, squircle) maps onto itself and lands seamlessly.
 - **Hidden-but-present buttons take layout space.** The queue's hover actions are absolutely positioned over the row end, so titles keep their full width.
-- **Near-square windows exist.** E.g. a browser with a side panel open, aspect ~0.98. Layout bands are: portrait (queue at the bottom) at aspect ≤ 0.8; otherwise the queue is on the right; the iPad-style tightening applies from 0.8 to 1.6; the stacked player is decided by a container query on the stage (`aspect-ratio < 1.3`). Test 1126×1145 as well as 16:9, 4:3 and portrait.
+- **Near-square windows exist.** E.g. a browser with a side panel open, aspect ~0.98. Layout bands are: portrait (queue at the bottom) at aspect ≤ 0.8; otherwise the queue is on the right; the iPad-style tightening applies from 0.8 to 1.6, with a slimmer queue (25vw) up to 3:2 so the player gets the room (at 16:10 it stays wider, or the player would flip to side by side); the stacked player is decided by a container query on the stage (`aspect-ratio < 1.3`). Test 1126×1145 as well as 16:9, 4:3 and portrait.
 - **Switch-away auto-open counts any focus loss**, including Chrome's side panel and devtools. Returning within 15 s of an "away" auto-open closes it again (a quick glance).
 
 ## Self-check design
