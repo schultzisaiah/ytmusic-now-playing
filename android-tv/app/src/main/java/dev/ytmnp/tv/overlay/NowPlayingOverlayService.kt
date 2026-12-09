@@ -63,6 +63,7 @@ class NowPlayingOverlayService : AccessibilityService() {
     private val settleMs get() = settleOverrideMs ?: Prefs.settleSec.value * 1000L
     private var nothingSince = 0L
     private var pausedSince = 0L
+    private var heldBack = 0L
     /** After Back: no auto-open for the rest of this track. */
     private var snoozeTrack: String? = null
 
@@ -97,9 +98,12 @@ class NowPlayingOverlayService : AccessibilityService() {
         if (event?.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
         val pkg = event.packageName?.toString() ?: return
         val cls = event.className?.toString() ?: return
+        // Needs the package to be visible to us (<queries> in the manifest), or this fails for real apps too.
         val activity = runCatching { packageManager.getActivityInfo(android.content.ComponentName(pkg, cls), 0) }.isSuccess
         if (activity && pkg != foreground) { foreground = pkg; Log.i(TAG, "foreground: $pkg") }
+        else if (!activity && pkg != skipped) { skipped = pkg; Log.i(TAG, "window event not an activity, ignored: $pkg/$cls") }
     }
+    private var skipped: String? = null
 
     /** Whether the player's own app is the one in front (YouTube Music plays inside YouTube, so they count as one). */
     private fun playerInFront(sessionPkg: String): Boolean {
@@ -148,8 +152,11 @@ class NowPlayingOverlayService : AccessibilityService() {
             val snoozed = snoozeTrack != null && np?.track?.id == snoozeTrack
             // Turned off in the app's settings: never opens by itself. Only over the player's own
             // app: music keeps playing while you browse or sit in Settings, and that's no time to pop up.
-            val settled = window == null && Prefs.autoOpen.value && playing && interactive && !snoozed &&
-                now - lastKey >= settleMs && np != null && playerInFront(np.pkg)
+            val ready = window == null && Prefs.autoOpen.value && playing && interactive && !snoozed &&
+                now - lastKey >= settleMs && np != null
+            val settled = ready && playerInFront(np!!.pkg)
+            // Say once per settle when it's only the app in front holding it back (it fails silently otherwise).
+            if (ready && !settled && heldBack != lastKey) { heldBack = lastKey; Log.i(TAG, "overlay: not opening, $foreground is in front (player: ${np?.pkg})") }
             if (settled && np != null && checkedSettle != lastKey to np.track.id) {
                 // One look per settle (and per track): a still screen (and, without an album,
                 // YouTube's audio-mode layout) opens it; otherwise wait for the next settle.
