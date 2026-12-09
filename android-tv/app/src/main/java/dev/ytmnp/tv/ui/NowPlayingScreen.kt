@@ -34,12 +34,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
@@ -175,22 +177,37 @@ private fun Meta(np: NowPlaying?, c: Scheme, tick: State<Long>, press: Press?, c
     }
     val b = (cqh * 9).coerceIn(46.px, 72.px) * Sofa.ControlsScale // --b, scaled for the sofa
     // .np-meta: a column with a 1.4vh gap; progress adds 2.4cqh above it, controls 1cqh.
-    Column(Modifier.width(width), verticalArrangement = Arrangement.spacedBy(vh * 1.4f)) {
-        AnimatedTitle(title, TextStyle(fontFamily = Fonts.flex(ctx, 750, titleSize.value * 2), fontWeight = FontWeight(750),
-            fontSize = titleSize.value.sp, lineHeight = 1.04.em, letterSpacing = (-0.02).em, color = c.onS),
-            Modifier.padding(top = vh * 0.4f, bottom = titleSize * 0.06f))
-        if (np == null) return@Column
-        val artistSize = min(cqw * 3, cqh * 4.6f).coerceIn(16.px, Sofa.ArtistMax)
-        SoftText(np.track.artist, TextStyle(fontFamily = Fonts.flex(ctx, 600, artistSize.value * 2), fontWeight = FontWeight(600),
-            fontSize = artistSize.value.sp, color = c.p), delayMs = 300)
-        // Singles often have an album named after the song: don't repeat the title.
-        val albumName = np.track.album.takeUnless { it.isBlank() || it.trim().equals(np.track.title.trim(), ignoreCase = true) }
-        val album = listOfNotNull(albumName, np.track.year.takeIf { it > 0 }?.toString()).joinToString("  ·  ")
-        if (album.isNotEmpty()) SoftText(album, TextStyle(fontFamily = Fonts.flex(ctx, 400, Sofa.Album.value * 2),
-            fontSize = Sofa.Album, color = c.onSv), delayMs = 420)
-        Progress(np, c, tick, maxWidth = Sofa.ControlsRowMax, Modifier.padding(top = cqh * 2.4f))
-        Box(Modifier.padding(top = cqh * 1f).graphicsLayer { alpha = controlsAlpha }) {
+    // TV departure: only title → progress is centred on the cover. The controls are faded out
+    // nearly all the time, so they hang below (same spacing) instead of pushing the text up;
+    // when they show, they sit a little low.
+    val controlsGap = vh * 1.4f + cqh * 1f
+    Layout(modifier = Modifier.width(width), content = {
+        Column(verticalArrangement = Arrangement.spacedBy(vh * 1.4f)) {
+            AnimatedTitle(title, TextStyle(fontFamily = Fonts.flex(ctx, 750, titleSize.value * 2), fontWeight = FontWeight(750),
+                fontSize = titleSize.value.sp, lineHeight = 1.04.em, letterSpacing = (-0.02).em, color = c.onS),
+                Modifier.padding(top = vh * 0.4f, bottom = titleSize * 0.06f))
+            if (np == null) return@Column
+            val artistSize = min(cqw * 3, cqh * 4.6f).coerceIn(16.px, Sofa.ArtistMax)
+            SoftText(np.track.artist, TextStyle(fontFamily = Fonts.flex(ctx, 600, artistSize.value * 2), fontWeight = FontWeight(600),
+                fontSize = artistSize.value.sp, color = c.p), delayMs = 300)
+            // Singles often have an album named after the song: don't repeat the title.
+            val albumName = np.track.album.takeUnless { it.isBlank() || it.trim().equals(np.track.title.trim(), ignoreCase = true) }
+            val album = listOfNotNull(albumName, np.track.year.takeIf { it > 0 }?.toString()).joinToString("  ·  ")
+            if (album.isNotEmpty()) SoftText(album, TextStyle(fontFamily = Fonts.flex(ctx, 400, Sofa.Album.value * 2),
+                fontSize = Sofa.Album, color = c.onSv), delayMs = 420)
+            Progress(np, c, tick, maxWidth = Sofa.ControlsRowMax, Modifier.padding(top = cqh * 2.4f))
+        }
+        if (np != null) Box(Modifier.graphicsLayer { alpha = controlsAlpha }) {
             Controls(np, c, press, b, Modifier.width(min(width, Sofa.ControlsRowMax)))
+        }
+    }) { parts, constraints ->
+        val loose = constraints.copy(minHeight = 0)
+        val text = parts[0].measure(loose)
+        val controls = parts.getOrNull(1)?.measure(loose.copy(maxHeight = Constraints.Infinity))
+        // Laid out at the text's height only; the controls hang below it.
+        layout(text.width, text.height) {
+            text.place(0, 0)
+            controls?.place(0, text.height + controlsGap.roundToPx())
         }
     }
 }
