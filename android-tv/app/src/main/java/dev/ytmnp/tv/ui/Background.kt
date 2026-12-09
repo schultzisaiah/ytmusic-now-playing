@@ -227,12 +227,18 @@ private fun SpinningShapes(c: Scheme) {
     val a by spin.animateFloat(0f, 360f, infiniteRepeatable(tween(150_000, easing = androidx.compose.animation.core.LinearEasing)), label = "a")
     val b by spin.animateFloat(360f, 0f, infiniteRepeatable(tween(200_000, easing = androidx.compose.animation.core.LinearEasing)), label = "b")
     val masks = remember { HashMap<Pair<Int, Int>, ImageBitmap>() } // (shape, side px) → mask
+    val halos = remember { HashMap<Pair<Int, Int>, ImageBitmap>() } // (shape, side px) → halo with the shape cut out
     Canvas(Modifier.fillMaxSize()) {
         val vh = size.height / 100f
         fun shape(which: Int, side: Float, topLeft: Offset, deg: Float, color: Color) {
             val px = (side / 2).roundToInt().coerceAtLeast(8) // half resolution: soft shapes at 32–42% alpha
             val mask = masks.getOrPut(which to px) { shapeMask(decoOutlines()[which], px) }
+            val halo = halos.getOrPut(which to px) { haloMask(decoOutlines()[which], px) }
             rotate(deg, pivot = Offset(topLeft.x + side / 2, topLeft.y + side / 2)) {
+                // The web's halo (.np-deco radialGradient), under the shape's own opacity: outside the shape only.
+                val hs = side * HALO_R * 2; val ho = (hs - side) / 2
+                drawImage(halo, dstOffset = IntOffset((topLeft.x - ho).roundToInt(), (topLeft.y - ho).roundToInt()),
+                    dstSize = IntSize(hs.roundToInt(), hs.roundToInt()), alpha = color.alpha, filterQuality = FilterQuality.Low)
                 drawImage(mask, dstOffset = IntOffset(topLeft.x.roundToInt(), topLeft.y.roundToInt()),
                     dstSize = IntSize(side.roundToInt(), side.roundToInt()),
                     colorFilter = ColorFilter.tint(color, BlendMode.SrcIn), filterQuality = FilterQuality.Low)
@@ -283,6 +289,37 @@ private fun outlinePoints(poly: androidx.graphics.shapes.RoundedPolygon, n: Int)
 }
 
 /** A white mask of [px]×[px] filled with a unit-square outline. */
+/** The halo's radius as a fraction of the shape's side (the web's circle r=66 in a 0–100 box). */
+private const val HALO_R = 0.66f
+
+/**
+ * The web's halo behind each shape (a soft dark radialGradient: .5 out to 62% of its radius, .225 at 80%, 0 at the
+ * edge), so a shape still reads when its color is close to the background's (a grey cover). On the web the shape's
+ * opacity applies to shape and halo together, so the halo never darkens the shape itself; here it's baked with the
+ * shape cut out, drawn rotated with the shape at the shape's alpha. Round, so the spin doesn't show.
+ */
+private fun haloMask(points: FloatArray, px: Int): ImageBitmap {
+    val hs = (px * HALO_R * 2).roundToInt(); val o = (hs - px) / 2f
+    val bmp = android.graphics.Bitmap.createBitmap(hs, hs, android.graphics.Bitmap.Config.ARGB_8888)
+    val cv = android.graphics.Canvas(bmp)
+    val black = { a: Float -> android.graphics.Color.argb((a * 255).roundToInt(), 0, 0, 0) }
+    cv.drawCircle(hs / 2f, hs / 2f, hs / 2f, android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+        shader = android.graphics.RadialGradient(hs / 2f, hs / 2f, hs / 2f,
+            intArrayOf(black(.5f), black(.5f), black(.225f), black(0f)), floatArrayOf(0f, .62f, .8f, 1f),
+            android.graphics.Shader.TileMode.CLAMP)
+    })
+    val path = android.graphics.Path()
+    for (i in 0 until points.size / 2) {
+        val x = o + points[i * 2] * px; val y = o + points[i * 2 + 1] * px
+        if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+    }
+    path.close()
+    cv.drawPath(path, android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+        xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_OUT)
+    })
+    return bmp.asImageBitmap()
+}
+
 private fun shapeMask(points: FloatArray, px: Int): ImageBitmap {
     val bmp = android.graphics.Bitmap.createBitmap(px, px, android.graphics.Bitmap.Config.ARGB_8888)
     val path = android.graphics.Path()
