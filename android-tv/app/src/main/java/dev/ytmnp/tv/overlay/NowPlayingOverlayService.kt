@@ -40,9 +40,10 @@ import kotlinx.coroutines.delay
  * overlay can: YouTube stays in front and keeps playing underneath.
  *
  * The service sees every remote key, which gives a real idle timer: once you've
- * settled into listening (a music track, i.e. one with an album, playing and no remote
- * press for [settleMs], 8 s by default; both are settings), the overlay appears. Dismissing it with Back snoozes it for
- * [BACK_SNOOZE_MS] or until the next track starts, whichever comes first. While it's up the service handles the remote itself (OK, ◀ ▶, ▲, like the
+ * settled into listening (something playing and no remote press for [settleMs], 8 s by
+ * default; both are settings) and the screen holds still (music, not a video: see
+ * [lookAtScreen]), the overlay appears. Dismissing it with Back keeps it away for the rest
+ * of the track. While it's up the service handles the remote itself (OK, ◀ ▶, ▲, like the
  * app) so YouTube never sees those keys; Back dismisses it, and Home or other
  * navigation keys dismiss it and pass through. Media keys always pass through.
  *
@@ -61,9 +62,8 @@ class NowPlayingOverlayService : AccessibilityService() {
     private var settleOverrideMs: Long? = null
     private val settleMs get() = settleOverrideMs ?: Prefs.settleSec.value * 1000L
     private var nothingSince = 0L
-    /** After Back: no auto-open on this track until this time. */
+    /** After Back: no auto-open for the rest of this track. */
     private var snoozeTrack: String? = null
-    private var snoozeUntil = 0L
 
     override fun onServiceConnected() {
         // Belt and braces: also request key filtering at runtime (the XML declares it too).
@@ -117,19 +117,19 @@ class NowPlayingOverlayService : AccessibilityService() {
             val np = NowPlayingRepo.state.value
             // Music only: YouTube plays videos through the same session, and watching a video
             // looks exactly like "idle while playing". YouTube Music tracks carry an album;
-            // videos don't, unless YouTube is playing them in audio mode (see checkAudioMode).
+            // videos don't, unless YouTube is playing them in audio mode (see lookAtScreen).
             val music = np != null && (np.track.album.isNotBlank() || np.track.id == audioModeTrack)
             val playing = np?.playback?.playing == true
             val now = SystemClock.uptimeMillis()
             val interactive = getSystemService(PowerManager::class.java).isInteractive
-            val snoozed = snoozeTrack != null && np?.track?.id == snoozeTrack && now < snoozeUntil
+            val snoozed = snoozeTrack != null && np?.track?.id == snoozeTrack
             // Turned off in the app's settings: never opens by itself.
             val settled = window == null && Prefs.autoOpen.value && playing && interactive && !snoozed && now - lastKey >= settleMs
-            if (settled && music) show()
-            else if (settled && np != null && checkedSettle != lastKey to np.track.id) {
-                // One look per settle (and per track); no match → wait for the next settle.
+            if (settled && np != null && checkedSettle != lastKey to np.track.id) {
+                // One look per settle (and per track): a still screen (and, without an album,
+                // YouTube's audio-mode layout) opens it; otherwise wait for the next settle.
                 checkedSettle = lastKey to np.track.id
-                checkAudioMode(np.track.id)
+                lookAtScreen(np.track.id, lastKey, needAudioLayout = np.track.album.isBlank())
             }
             if (window != null) {
                 nothingSince = if (np == null) (if (nothingSince == 0L) now else nothingSince) else 0L
@@ -146,31 +146,61 @@ class NowPlayingOverlayService : AccessibilityService() {
     private var checkedSettle: Pair<Long, String>? = null
 
     /**
-     * A music video in YouTube's audio mode has no album and the same session as when its
-     * video plays, and YouTube's UI exposes nothing to accessibility. So look at the screen
-     * once: audio mode is a flat background with the thumbnail as a card in the middle.
+     * Looks at the screen before opening, since the session alone can't tell listening from
+     * watching: YouTube plays videos (podcasts too) through the same session, sometimes
+     * with an album. Opens only if the picture holds still across [STILL_SHOTS] screenshots
+     * [STILL_GAP_MS] apart, and, for a track without an album, if the first one shows
+     * YouTube's audio-mode layout (a flat background with the thumbnail as a card in the
+     * middle). The screenshots are small copies, analysed on the device and discarded.
      */
-    private fun checkAudioMode(trackId: String) {
+    private fun lookAtScreen(trackId: String, settledAt: Long, needAudioLayout: Boolean) {
+        val title = NowPlayingRepo.state.value?.track?.title
+        val shots = ArrayList<android.graphics.Bitmap>()
+        fun stillCurrent() = window == null && lastKey == settledAt && NowPlayingRepo.state.value?.track?.id == trackId
+        fun next() {
+            screenshot { shot ->
+                if (shot == null || !stillCurrent()) return@screenshot
+                if (shots.isEmpty() && needAudioLayout) {
+                    val audio = AudioModeLayout.matches(android.graphics.Bitmap.createScaledBitmap(shot, 96, 54, true))
+                    Log.i(TAG, "overlay: audio-mode check for '$title': ${if (audio) "yes" else "no"}")
+                    if (!audio) return@screenshot
+                }
+                val moved = shots.lastOrNull()?.let { ScreenMotion.changed(it, shot) }
+                if (moved != null && moved > ScreenMotion.MOVING) {
+                    Log.i(TAG, "overlay: '$title' is a moving picture (${"%.1f".format(moved * 100)}% changed), not opening")
+                    return@screenshot
+                }
+                shots += shot
+                if (shots.size < STILL_SHOTS) { main.postDelayed({ if (stillCurrent()) next() }, STILL_GAP_MS); return@screenshot }
+                Log.i(TAG, "overlay: '$title' holds still, opening")
+                if (needAudioLayout) audioModeTrack = trackId
+                show()
+            }
+        }
+        next()
+    }
+
+    /** One screenshot as a small software bitmap ([ScreenMotion.W]×[ScreenMotion.H]), or null. */
+    private fun screenshot(then: (android.graphics.Bitmap?) -> Unit) {
         takeScreenshot(android.view.Display.DEFAULT_DISPLAY, mainExecutor, object : TakeScreenshotCallback {
             override fun onSuccess(shot: ScreenshotResult) {
                 val hw = shot.hardwareBuffer
                 val small = try {
-                    val full = android.graphics.Bitmap.wrapHardwareBuffer(hw, shot.colorSpace) ?: return
-                    android.graphics.Bitmap.createScaledBitmap(full.copy(android.graphics.Bitmap.Config.ARGB_8888, false), 96, 54, true)
+                    android.graphics.Bitmap.wrapHardwareBuffer(hw, shot.colorSpace)?.let { full ->
+                        android.graphics.Bitmap.createScaledBitmap(full.copy(android.graphics.Bitmap.Config.ARGB_8888, false),
+                            ScreenMotion.W, ScreenMotion.H, true)
+                    }
                 } finally { hw.close() }
-                val audio = AudioModeLayout.matches(small)
-                Log.i(TAG, "overlay: audio-mode check for '${NowPlayingRepo.state.value?.track?.title}': ${if (audio) "yes" else "no"}")
-                if (audio && NowPlayingRepo.state.value?.track?.id == trackId) { audioModeTrack = trackId; show() }
+                then(small)
             }
-            override fun onFailure(code: Int) { Log.i(TAG, "overlay: screenshot failed ($code)") }
+            override fun onFailure(code: Int) { Log.i(TAG, "overlay: screenshot failed ($code)"); then(null) }
         })
     }
 
-    /** Back means "not now": hold off until the next track, or [BACK_SNOOZE_MS] at most. */
+    /** Back means "not now": no opening by itself again until the next track. */
     private fun snooze() {
         snoozeTrack = NowPlayingRepo.state.value?.track?.id
-        snoozeUntil = SystemClock.uptimeMillis() + BACK_SNOOZE_MS
-        Log.i(TAG, "overlay snoozed until the next track (or ${BACK_SNOOZE_MS / 60_000} min)")
+        Log.i(TAG, "overlay snoozed until the next track")
     }
 
     private fun show() {
@@ -220,8 +250,9 @@ class NowPlayingOverlayService : AccessibilityService() {
     companion object {
         const val TAG = "YTMNP"
         const val ACTION = "dev.ytmnp.tv.OVERLAY"
-        /** How long Back keeps it away, unless the next track starts sooner. */
-        const val BACK_SNOOZE_MS = 3 * 60_000L
+        /** Screenshots that must match (no moving picture) before it opens by itself, and their spacing. */
+        const val STILL_SHOTS = 3
+        const val STILL_GAP_MS = 700L
     }
 }
 

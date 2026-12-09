@@ -45,3 +45,31 @@ object AudioModeLayout {
         return flat && sameColor && detail
     }
 }
+
+/**
+ * Tells a moving picture from a still screen with two small (192×108) screenshots taken
+ * a moment apart: the share of pixels that changed noticeably. YouTube's music screens
+ * (album art, audio mode) only move a progress bar by a pixel or so; video changes far more,
+ * even a talking head in front of a plain wall.
+ */
+object ScreenMotion {
+    const val W = 192
+    const val H = 108
+    /** A pixel counts as changed past this summed RGB difference (ignores dithering and scaling noise). */
+    private const val PIXEL = 30
+    /** Moving if more than this share of pixels changed: ~80 px; a progress bar moves a handful. */
+    const val MOVING = 0.004f
+
+    fun changed(a: Bitmap, b: Bitmap): Float {
+        val n = W * H
+        val pa = IntArray(n).also { a.getPixels(it, 0, W, 0, 0, W, H) }
+        val pb = IntArray(n).also { b.getPixels(it, 0, W, 0, 0, W, H) }
+        var count = 0
+        for (i in 0 until n) {
+            val p = pa[i]; val q = pb[i]
+            val d = abs((p shr 16 and 255) - (q shr 16 and 255)) + abs((p shr 8 and 255) - (q shr 8 and 255)) + abs((p and 255) - (q and 255))
+            if (d > PIXEL) count++
+        }
+        return count.toFloat() / n
+    }
+}
