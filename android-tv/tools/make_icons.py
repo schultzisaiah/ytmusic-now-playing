@@ -13,9 +13,9 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RES = os.path.join(ROOT, 'app', 'src', 'main', 'res')
 FONT = os.path.join(ROOT, 'app', 'fonts', 'gsf.ttf')
 
-WORDMARK = ('Now', 'Playing')          # one line each
-WORD_SIZE, WORD_TRACK = 34, -0.8       # dp; CSS-style letter-spacing in dp
-WORD_X, WORD_BASELINES = 150, (86, 122)
+WORDMARK = ('Playwall',)               # one line each
+WORD_SIZE, WORD_TRACK = 37, -0.8       # dp (as large as fits the 150 dp beside the mark); CSS-style letter-spacing
+WORD_X, WORD_BASELINES = 150, (103,)   # one line: (86, 122) for two at 34 dp
 
 NAVY = ('#FF2E1A4E', '#FF140F2A')      # background: centre, edge
 COVER = ((0, '#FF6E3BF2'), (.32, '#FFE2488C'), (.64, '#FF4A8CF0'), (1, '#FF3EE0E0'))

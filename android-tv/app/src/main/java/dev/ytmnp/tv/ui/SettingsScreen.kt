@@ -154,7 +154,7 @@ fun SettingsScreen(fullScreen: Boolean, idle: Boolean, press: Press?, onFullScre
             horizontalArrangement = Arrangement.spacedBy(32.dp)) {
             // ---- the preview
             Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.Center) {
-                Text("Now Playing", style = TextStyle(fontFamily = Fonts.flex(ctx, 750, 80f), fontWeight = FontWeight(750),
+                Text("Playwall", style = TextStyle(fontFamily = Fonts.flex(ctx, 750, 80f), fontWeight = FontWeight(750),
                     fontSize = 40.sp, letterSpacing = (-0.02).em, color = c.onS))
                 Spacer(Modifier.height(6.dp))
                 Status(status(access, auto, overlayOn, settle), c)
@@ -187,7 +187,7 @@ fun SettingsScreen(fullScreen: Boolean, idle: Boolean, press: Press?, onFullScre
                         open(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
                     }
                     if (auto && !overlayOn) LinkRow(Icons.Accessibility, "Turn on the overlay",
-                        "Accessibility › Now Playing", c, warn = true) {
+                        "Accessibility › Playwall", c, warn = true) {
                         open(Settings.ACTION_ACCESSIBILITY_SETTINGS)
                     }
                     Spacer(Modifier.height(6.dp))

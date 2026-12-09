@@ -12,7 +12,7 @@
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
 
     <application
-        android:label="Now Playing"
+        android:label="Playwall"
         android:banner="@drawable/banner"
         android:icon="@mipmap/ic_launcher"
         android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
@@ -29,7 +29,7 @@
         <service
             android:name=".media.NowPlayingListener"
             android:exported="true"
-            android:label="Now Playing"
+            android:label="Playwall"
             android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
             <intent-filter>
                 <action android:name="android.service.notification.NotificationListenerService" />
@@ -40,7 +40,7 @@
         <service
             android:name=".overlay.NowPlayingOverlayService"
             android:exported="true"
-            android:label="Now Playing"
+            android:label="Playwall"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
             <intent-filter>
                 <action android:name="android.accessibilityservice.AccessibilityService" />
@@ -51,7 +51,7 @@
         <service
             android:name=".NowPlayingDream"
             android:exported="true"
-            android:label="Now Playing"
+            android:label="Playwall"
             android:permission="android.permission.BIND_DREAM_SERVICE">
             <intent-filter>
                 <action android:name="android.service.dreams.DreamService" />

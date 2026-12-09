@@ -1,4 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="overlay_service_description">Shows Now Playing on top of YouTube after a few minutes without using the remote, without interrupting the music. It watches remote key presses only to know when you are idle and to control the screen while it is showing. Before it opens, it looks at the screen for a moment (a few small screenshots, checked on the device; nothing is stored or sent) so that it never covers a video you are watching.</string>
+    <string name="overlay_service_description">Shows Playwall on top of YouTube after a few minutes without using the remote, without interrupting the music. It watches remote key presses only to know when you are idle and to control the screen while it is showing. Before it opens, it looks at the screen for a moment (a few small screenshots, checked on the device; nothing is stored or sent) so that it never covers a video you are watching.</string>
 </resources>
