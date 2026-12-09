@@ -10,6 +10,10 @@ import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -62,6 +66,7 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
@@ -201,9 +206,9 @@ fun SettingsScreen(fullScreen: Boolean, idle: Boolean, press: Press?, onFullScre
                 }
                 Spacer(Modifier.height(6.dp))
                 Section("Look", c)
-                ChoiceRow(Icons.Shape, "Cover shape", shape.label, shape.ordinal, CoverShape.entries.size, c,
+                ChoiceRow(Icons.Shape, "Cover shape", if (shape == CoverShape.Cycle) "New each song" else shape.label, shape.ordinal, CoverShape.entries.size, c,
                     onPick = { Prefs.setShape(CoverShape.entries[it]) }) { i, _, ink ->
-                    ShapeGlyph(CoverShape.entries[i], ink, Modifier.size(18.dp))
+                    ShapeGlyph(CoverShape.entries[i], ink, Modifier.size(if (CoverShape.entries[i] == CoverShape.Cycle) 22.dp else 18.dp))
                 }
                 SwitchRow(Icons.Viz, "Visualizer", "Bars that move with the music", vizOn, c) { Prefs.setVisualizer(!vizOn) }
                 SwitchRow(Icons.Qr, "Song QR code", "Scan to open the song on a phone", share, c) { Prefs.setShareCode(!share) }
@@ -364,20 +369,68 @@ private fun ChoiceRow(
     }
 }
 
-/** The cover shapes as small glyphs (the cookie's scallops deepened so they read at icon size). */
+/**
+ * The cover shapes as small glyphs (the cookie's scallops deepened so they read at icon
+ * size). Cycle reads as "repeat": a circular arrow turning slowly around a small shape
+ * that becomes each of the three in turn (holding a moment, then morphing to the next).
+ */
 @Composable
-private fun ShapeGlyph(shape: CoverShape, color: Color, modifier: Modifier) = Canvas(modifier) {
-    val p = Path()
-    for (i in 0 until 120) {
-        val t = i / 120f * 2 * PI.toFloat()
-        val r = when (shape) {
-            CoverShape.Cookie -> 0.88f + 0.12f * cos(12 * t)
-            CoverShape.Circle -> 1f
+private fun ShapeGlyph(shape: CoverShape, color: Color, modifier: Modifier) {
+    val phase = if (shape != CoverShape.Cycle) null else rememberInfiniteTransition(label = "cycle")
+        // One loop = two cycles of the three shapes (8.4 s) = exactly one turn of the arrow, so
+        // the loop restarts where it began: the shape back at the first and the arrow at 360° = 0°.
+        .animateFloat(0f, 6f, infiniteRepeatable(tween(8400, easing = LinearEasing)), label = "cyclePhase")
+    Canvas(modifier) {
+        val shapes = CoverShape.Shapes
+        val at = phase?.value ?: 0f
+        val from = if (phase == null) shape else shapes[at.toInt() % 3]
+        val to = if (phase == null) shape else shapes[(at.toInt() + 1) % 3]
+        // Hold for the first 55% of each step, then ease into the next shape.
+        val mix = ((at % 1f - 0.55f) / 0.45f).coerceIn(0f, 1f).let { it * it * (3 - 2 * it) }
+        fun r(s: CoverShape, t: Float) = when (s) {
+            CoverShape.Circle -> 0.94f
             CoverShape.Rounded -> (abs(cos(t)).pow(4.5f) + abs(sin(t)).pow(4.5f)).pow(-1f / 4.5f) * 0.86f
+            else -> 0.88f + 0.12f * cos(12 * t)
         }
-        val x = size.width * (0.5f + 0.5f * r * cos(t)); val y = size.height * (0.5f + 0.5f * r * sin(t))
-        if (i == 0) p.moveTo(x, y) else p.lineTo(x, y)
+        // Cycle: the shape sits small inside the arrow.
+        val k = if (phase == null) 1f else 0.38f
+        val p = Path()
+        for (i in 0 until 120) {
+            val t = i / 120f * 2 * PI.toFloat()
+            val rr = (r(from, t) + (r(to, t) - r(from, t)) * mix) * k
+            val x = size.width * (0.5f + 0.5f * rr * cos(t)); val y = size.height * (0.5f + 0.5f * rr * sin(t))
+            if (i == 0) p.moveTo(x, y) else p.lineTo(x, y)
+        }
+        p.close()
+        drawPath(p, color)
+        if (phase == null) return@Canvas
+
+        // The arrow: a thin 270° arc ending in a small chevron, one continuous round-capped line.
+        // It turns slowly and steadily, one full turn per loop of [phase], never stopping or jumping.
+        val stroke = 1.35.dp.toPx()
+        val radius = size.minDimension / 2 - stroke / 2 - 0.5.dp.toPx()
+        val line = androidx.compose.ui.graphics.drawscope.Stroke(stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round,
+            join = androidx.compose.ui.graphics.StrokeJoin.Round)
+        rotate(at / 6f * 360f) {
+            val start = -80f
+            val sweep = 270f
+            val endDeg = start + sweep
+            val arrow = Path().apply {
+                arcTo(androidx.compose.ui.geometry.Rect(center, radius), start, sweep, forceMoveTo = true)
+                // The chevron's axis follows the curve: aimed along the chord over its own
+                // length, i.e. the tangent turned back by half the angle the arms span.
+                val armLen = 2.6.dp.toPx()
+                val end = Math.toRadians(endDeg.toDouble())
+                val back = armLen / radius / 2                       // radians to turn the axis back
+                val axis = end + PI / 2 - back                       // clockwise direction of travel, eased onto the curve
+                val tip = center + androidx.compose.ui.geometry.Offset(cos(end).toFloat(), sin(end).toFloat()) * radius
+                val spread = Math.toRadians(35.0)                    // each arm 35° off the axis: a 70° head
+                fun arm(sign: Int) = tip - androidx.compose.ui.geometry.Offset(
+                    cos(axis + sign * spread).toFloat(), sin(axis + sign * spread).toFloat()) * armLen
+                val a1 = arm(1); val a2 = arm(-1)
+                moveTo(a1.x, a1.y); lineTo(tip.x, tip.y); lineTo(a2.x, a2.y)
+            }
+            drawPath(arrow, color, style = line)
+        }
     }
-    p.close()
-    drawPath(p, color)
 }

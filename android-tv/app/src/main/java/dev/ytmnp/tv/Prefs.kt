@@ -5,8 +5,35 @@ import android.content.SharedPreferences
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
-/** The cover's outline, as on the web (its S key cycles the same three). */
-enum class CoverShape(val label: String) { Cookie("Cookie"), Rounded("Rounded"), Circle("Circle") }
+/**
+ * The cover's outline, as on the web (its S key cycles the first three). [Cycle] isn't a
+ * shape itself: each song change moves on to the next of the three ([ShapeCycle]).
+ */
+enum class CoverShape(val label: String) {
+    Cookie("Cookie"), Rounded("Rounded"), Circle("Circle"), Cycle("Cycle");
+
+    companion object {
+        /** The real shapes, in cycling order. */
+        val Shapes = listOf(Cookie, Rounded, Circle)
+    }
+}
+
+/**
+ * Where the Cycle setting is: the next shape on every new song. App-wide (not per screen),
+ * so reopening the overlay on the same song keeps its shape.
+ */
+object ShapeCycle {
+    private var lastTrack: String? = null
+    private var index = 0
+
+    fun shapeFor(trackId: String): CoverShape {
+        if (trackId.isNotEmpty() && trackId != lastTrack) {
+            if (lastTrack != null) index = (index + 1) % CoverShape.Shapes.size
+            lastTrack = trackId
+        }
+        return CoverShape.Shapes[index]
+    }
+}
 
 /**
  * The app's settings, shared by the settings screen, the overlay service and the

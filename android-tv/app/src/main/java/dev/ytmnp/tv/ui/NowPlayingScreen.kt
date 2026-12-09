@@ -47,6 +47,8 @@ import androidx.compose.ui.unit.min
 import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.collectAsState
 import dev.ytmnp.tv.Prefs
+import dev.ytmnp.tv.CoverShape
+import dev.ytmnp.tv.ShapeCycle
 import dev.ytmnp.tv.media.NowPlaying
 import dev.ytmnp.tv.media.Spectrum
 import java.text.SimpleDateFormat
@@ -148,7 +150,10 @@ fun NowPlayingScreen(np: NowPlaying?, v: Visuals, idle: Boolean, press: Press?, 
             val metaW = min(cqw * 52, maxWidth - artSize - gap)
             Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(gap, Alignment.CenterHorizontally),
                 verticalAlignment = Alignment.CenterVertically) {
-                Cover(v.art, np?.track?.id ?: "", v.popKey, np?.playback?.playing == true, c, tick, spectrum, shape,
+                // Cycle: the shape changes with the song, so it morphs in time with the song-change bloom.
+                val trackId = np?.track?.id ?: ""
+                val coverShape = if (shape == CoverShape.Cycle) remember(trackId) { ShapeCycle.shapeFor(trackId) } else shape
+                Cover(v.art, trackId, v.popKey, np?.playback?.playing == true, c, tick, spectrum, coverShape,
                     Modifier.size(artSize).onGloballyPositioned { artCenter = it.boundsInRoot().center })
                 Meta(np, c, tick, press, controlsAlpha, metaW, cqw, cqh)
             }
