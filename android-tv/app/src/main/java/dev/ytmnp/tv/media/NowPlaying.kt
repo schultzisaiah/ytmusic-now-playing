@@ -40,6 +40,13 @@ data class Playback(val playing: Boolean, val positionMs: Long, val updatedAt: L
         if (playing) positionMs + ((now - updatedAt) * speed).toLong() else positionMs
 }
 
+/**
+ * The Up next panel is switched off for now: YouTube's TV app doesn't share a queue, and nothing suggests it will
+ * soon. Off, the queue is neither read nor listened for, so `NowPlaying.queue` is always null and the player
+ * lays out on its own (the no-queue path). The panel itself (`ui/Queue.kt`) is kept; set this to true to bring it back.
+ */
+const val QUEUE_ENABLED = false
+
 /** A queue row. [durMs] is 0 when the player doesn't put a duration in the item's extras. */
 data class QueueEntry(val id: Long, val title: String, val artist: String, val icon: Bitmap?, val durMs: Long = 0)
 
@@ -84,7 +91,9 @@ object NowPlayingRepo {
             // A different session may have become the one that's playing.
             refresh()
         }
-        override fun onQueueChanged(queue: MutableList<android.media.session.MediaSession.QueueItem>?) = publish()
+        override fun onQueueChanged(queue: MutableList<android.media.session.MediaSession.QueueItem>?) {
+            if (QUEUE_ENABLED) publish()
+        }
         override fun onSessionDestroyed() = refresh()
     }
 
@@ -214,12 +223,12 @@ object NowPlayingRepo {
             track = track,
             playback = playback,
             canSeek = (st?.actions ?: 0) and PlaybackState.ACTION_SEEK_TO != 0L,
-            queue = c.queue?.map {
+            queue = if (!QUEUE_ENABLED) null else c.queue?.map {
                 val d = it.description
                 QueueEntry(it.queueId, d.title?.toString() ?: "", d.subtitle?.toString() ?: "", d.iconBitmap,
                     d.extras?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0)
             },
-            activeQueueId = st?.activeQueueItemId ?: -1,
+            activeQueueId = if (QUEUE_ENABLED) st?.activeQueueItemId ?: -1 else -1,
             like = like, dislike = dislike, liked = active(like), disliked = active(dislike),
         )
     }
