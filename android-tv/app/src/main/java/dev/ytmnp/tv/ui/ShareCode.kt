@@ -180,8 +180,9 @@ fun ShareCode(np: NowPlaying?, c: Scheme, idle: Boolean, enabled: Boolean, tick:
         // text is rasterised once into the layer and the finished image is what turns. Drawn
         // straight at each new angle, every glyph snapped to the pixel grid on its own and the
         // letters jostled (~0.4 px rms off the ring's rotation, up to 1.3 px, on the emulator).
-        val glyphs = remember(labelStyle) { LABEL.map { measurer.measure(it.toString(), labelStyle) } }
-        val sep = remember(labelStyle) { measurer.measure("·", labelStyle) }
+        // One repeat: the label, then a bullet with a space on each side. Every character gets the
+        // same spacing, so what's measured is exactly what's drawn and the ring closes evenly.
+        val glyphs = remember(labelStyle) { (LABEL + " • ").map { measurer.measure(it.toString(), labelStyle) } }
         Canvas(Modifier.fillMaxSize().graphicsLayer {
             tick.value
             this.alpha = presence
@@ -192,20 +193,19 @@ fun ShareCode(np: NowPlaying?, c: Scheme, idle: Boolean, enabled: Boolean, tick:
             val center = Offset(r, r)
             val radius = r - RING.toPx() / 2                    // glyph centres on the middle of the band
             val track = 1.6.dp.toPx()                            // letter spacing
-            val phrase = glyphs.sumOf { (it.size.width + track).toDouble() }.toFloat() + sep.size.width + 4 * track
+            val phrase = glyphs.sumOf { (it.size.width + track).toDouble() }.toFloat()
             val circ = (2 * PI * radius).toFloat()
             val reps = max(1, (circ / phrase).roundToInt())
             val stretch = circ / (phrase * reps)                // close the ring exactly
             var at = 0f
             repeat(reps) {
-                for (g in glyphs + sep) {
+                for (g in glyphs) {
                     val w = g.size.width.toFloat()
-                    val pad = if (g === sep) 2 * track else track
-                    val angle = (at + pad * stretch / 2 + w * stretch / 2) / radius * (180 / PI).toFloat()
+                    val angle = (at + track * stretch / 2 + w * stretch / 2) / radius * (180 / PI).toFloat()
                     rotate(angle, center) {
                         drawText(g, topLeft = Offset(center.x - w / 2, center.y - radius - g.size.height / 2f))
                     }
-                    at += (w + pad) * stretch
+                    at += (w + track) * stretch
                 }
             }
         }
