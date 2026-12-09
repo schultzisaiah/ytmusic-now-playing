@@ -7,7 +7,7 @@
 // @downloadURL  https://raw.githubusercontent.com/schultzisaiah/ytmusic-now-playing/main/ytmusic-now-playing.user.js
 // @updateURL    https://raw.githubusercontent.com/schultzisaiah/ytmusic-now-playing/main/ytmusic-now-playing.user.js
 // @license      MIT
-// @version      3.11.6
+// @version      3.11.7
 // @description  A full-screen, album-art-driven "now playing" screen for YouTube Music (and music on YouTube) in a Material 3 Expressive style: dynamic color from the cover, shape-morphing controls, wavy progress, spectrum analyzer and up-next queue. Press \ or click the monitor icon in the player bar.
 // @match        https://music.youtube.com/*
 // @match        https://www.youtube.com/*
@@ -474,6 +474,13 @@ ${PROPS}
 }
 @media (min-aspect-ratio:801/1000) and (max-aspect-ratio:8/5){
   #ytmnp.np-with-queue.np-idle.np-noup .np-center{transform:translateX(calc((var(--qw) - 2vw) / 2))}
+}
+/* At rest, the queue (heading + up to six fading rows) is centred where the player is (49vh, the stage's middle) instead of
+   hanging from the top: it slides down as the rows shrink and back up when the details return. Idle rows are 55px apart, the
+   heading's top sits 37px into the panel and the first row 41px below it; the faint sixth row counts half. */
+@media (min-aspect-ratio:801/1000) and (min-width:901px){
+  #ytmnp.np-with-queue.np-idle .np-queue{
+    transform:translateY(max(0px,calc(35vh - 37px - (41px + 55px * min(var(--qn,6),5.5) + 41px * var(--qdv,0)) / 2)))}
 }
 @media (max-width:900px){#ytmnp.np-with-queue .np-stage{padding-right:5vw}#ytmnp .np-queue{display:none}
   #ytmnp.np-with-queue.np-idle.np-noup .np-center{transform:none}}
@@ -1472,6 +1479,9 @@ ${PROPS}
     if (!q.length) out.push(h('li', { class: 'np-qempty', text: ap ? 'Nothing queued' : 'End of your queue. Turn on Autoplay to keep the music going.' }));
     else if (!ap) out.push(h('li', { class: 'np-qempty', text: 'End of your queue. Autoplay is off.' }));
     E.qlist.replaceChildren(...out);
+    // what's visible at rest (six rows; an Autoplay divider among them): centres the panel when idle (see CSS)
+    E.root.style.setProperty('--qn', String(Math.min(q.length, 6)));
+    E.root.style.setProperty('--qdv', q.slice(0, 6).some((x, i) => x.auto && (i === 0 || !q[i - 1].auto)) ? '1' : '0');
     E.qscroll.classList.toggle('np-noup', !q.length); // nothing up next: the heading also fades out when idle
     E.root.classList.toggle('np-noup', !q.length);      // ...and the player glides to the centre (see CSS)
     settleQueue(before, scrolled, snap);
