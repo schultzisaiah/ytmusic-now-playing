@@ -58,6 +58,8 @@ The font (and Mock Music's assets) come from one script (needs `numpy`, `Pillow`
 python3 android-tv/tools/make_assets.py
 ```
 
+The launcher icon and the TV banner are vector drawables written by `tools/make_icons.py` (needs the font above, `fonttools` and `uharfbuzz`). Unlike the assets, its output is committed. The mark is the song-change bloom filled with a stand-in cover gradient, with a dark play glyph. The adaptive icon has background, foreground and monochrome layers. The banner's wordmark is converted to outlines, because a vector drawable can't draw text. To rename the app, change `WORDMARK` and rerun the script.
+
 Build needs compileSdk 37.1 (Compose 1.13 / Material 3 1.5); `targetSdk` stays 36.
 
 **Always use the release build on real hardware.** Debug builds are debuggable, so ART mostly interprets them; on the Streamer that was 87% of the main thread and ~2 fps. The release build is minified and signed with the local debug key, so it installs over either.
