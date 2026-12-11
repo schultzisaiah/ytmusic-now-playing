@@ -21,7 +21,7 @@ It's a single userscript. There's nothing to sign up for, no server, and no trac
 
 🎨 **Colors that come from the cover.** Every song repaints the screen in the colors of its album art, from the buttons and the progress bar to the background and the visualizer. It even finds the small pop of yellow on a mostly-grey cover.
 
-📊 **A live spectrum analyzer.** Real-time bars (or a glowing wave) that move with the music, plus a cover that gently pulses on the beat.
+📊 **A live spectrum analyzer.** Real-time bars (mono, or left and right channels mirrored from the middle), or a glowing wave, that move with the music, plus a cover that gently pulses on the beat.
 
 ✨ **Every song change is a little moment.** The new colors sweep out from the cover, the title's letters tumble out and spring back in, the cover's scalloped outline blooms and spins, and the clock and timers roll digit by digit.
 
@@ -70,7 +70,7 @@ Move the mouse to bring up the controls; leave it still for a few seconds and th
 
 | Key | Action | | Key | Action |
 |:---:|---|---|:---:|---|
-| <kbd>&#92;</kbd> | Open / close | | <kbd>V</kbd> | Visualizer: bars → wave → off |
+| <kbd>&#92;</kbd> | Open / close | | <kbd>V</kbd> | Visualizer: bars → stereo bars → wave → off |
 | <kbd>Space</kbd> | Play / pause | | <kbd>S</kbd> | Cover shape: cookie → rounded → circle |
 | <kbd>←</kbd> <kbd>→</kbd> | Previous / next song | | <kbd>Q</kbd> | Show / hide the queue |
 | <kbd>+</kbd> <kbd>-</kbd> | Like / dislike | | <kbd>A</kbd> | Autoplay on / off |

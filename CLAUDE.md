@@ -19,7 +19,7 @@ The Android TV app lives only on the `android-tv` branch, and that branch holds 
 
 | Section | What it does |
 |---|---|
-| prefs | `localStorage['ytmnp:prefs']`: `mode` (bars/wave/off), `shape` (cookie/rounded/circle), `queue`, `idleMs` (pointer away), `idleHoverMs` (pointer resting on the page), `autoOpen`, `autoMin` (idle-on-page minutes), `awaySec` (switch-away seconds) |
+| prefs | `localStorage['ytmnp:prefs']`: `mode` (bars/stereo/wave/off), `shape` (cookie/rounded/circle), `queue`, `idleMs` (pointer away), `idleHoverMs` (pointer resting on the page), `autoOpen`, `autoMin` (idle-on-page minutes), `awaySec` (switch-away seconds) |
 | shapes, icons | Polar shape generator (`blob`), SVG icon paths (Material Symbols), `h()` DOM helper |
 | styles | One big CSS string. Color roles are `@property`-registered so they animate. Spring easings are CSS `linear()` curves (`--spring`, `--spring-soft`) |
 | state / build UI | `S` (runtime state) and `E` (elements). The overlay is `#ytmnp`; all classes are `np-*` |

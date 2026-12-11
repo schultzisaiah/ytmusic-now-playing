@@ -7,7 +7,7 @@
 // @downloadURL  https://raw.githubusercontent.com/schultzisaiah/ytmusic-now-playing/main/ytmusic-now-playing.user.js
 // @updateURL    https://raw.githubusercontent.com/schultzisaiah/ytmusic-now-playing/main/ytmusic-now-playing.user.js
 // @license      MIT
-// @version      3.11.9
+// @version      3.12.0
 // @description  A full-screen, album-art-driven "now playing" screen for YouTube Music (and music on YouTube) in a Material 3 Expressive style: dynamic color from the cover, shape-morphing controls, wavy progress, spectrum analyzer and up-next queue. Press \ or click the monitor icon in the player bar.
 // @match        https://music.youtube.com/*
 // @match        https://www.youtube.com/*
@@ -41,7 +41,7 @@
 
   /* ------------------------------------------------------------ prefs */
   const PREF_KEY = 'ytmnp:prefs';
-  const MODES = [['bars', 'Bars'], ['wave', 'Wave'], ['off', 'Off']];
+  const MODES = [['bars', 'Bars'], ['stereo', 'Stereo bars'], ['wave', 'Wave'], ['off', 'Off']];
   const SHAPES = [['cookie', 'Cookie'], ['rounded', 'Rounded'], ['circle', 'Circle']];
   const prefs = { mode: 'bars', shape: 'cookie', queue: true, idleMs: 3000, idleHoverMs: 10000, autoOpen: true, autoMin: 3, awaySec: 10 };
   try { Object.assign(prefs, JSON.parse(localStorage.getItem(PREF_KEY) || '{}')); } catch (e) { /* ignore */ }
@@ -519,7 +519,7 @@ ${PROPS}
   const DEFAULT_VIZ = vizStops([], NEUTRAL);
   const S = {
     open: false, built: false, raf: 0, timers: [], idleT: 0, lock: null,
-    ctx: null, analyser: null, freq: null, hookedVideo: null, wantAudio: false, audioFailed: false,
+    ctx: null, analyser: null, anL: null, anR: null, freq: null, freqL: null, freqR: null, hookedVideo: null, wantAudio: false, audioFailed: false,
     trackKey: '', artUrl: '', palUrl: '', qsig: '', paused: null, lastSec: -1,
     bandsN: 0, bands: null, levels: null, peaks: null, hold: null, vel: null, bass: 0, dpr: 1,
     pal: DEFAULT_VIZ.map((c) => c.slice()), palTarget: DEFAULT_VIZ.map((c) => c.slice()),
@@ -637,7 +637,7 @@ ${PROPS}
     E.queueBtn.classList.toggle('np-active', !!prefs.queue);
     E.modeBtn.classList.toggle('np-active', prefs.mode !== 'off');
     setTip(E.modeBtn, { label: 'Visualizer style', key: 'V',
-      state: 'Now: ' + (MODES.find((m) => m[0] === prefs.mode) || MODES[0])[1] + '. Cycles Bars, Wave, Off' });
+      state: 'Now: ' + (MODES.find((m) => m[0] === prefs.mode) || MODES[0])[1] + '. Cycles ' + MODES.map((m) => m[1]).join(', ') });
     setTip(E.shapeBtn, { label: 'Album art shape', key: 'S',
       state: 'Now: ' + (SHAPES.find((m) => m[0] === prefs.shape) || SHAPES[0])[1] + '. Cycles Cookie, Rounded, Circle' });
     setTip(E.queueBtn, { label: 'Up next panel', key: 'Q', state: prefs.queue ? 'Shown. Click to hide' : 'Hidden. Click to show' });
@@ -2047,8 +2047,19 @@ ${PROPS}
       an.maxDecibels = -24;
       src.connect(S.ctx.destination); // keep sound flowing
       src.connect(an);
+      // Stereo bars: one more analyser per channel, behind a splitter.
+      const tap = () => {
+        const a = S.ctx.createAnalyser();
+        a.fftSize = an.fftSize; a.smoothingTimeConstant = an.smoothingTimeConstant;
+        a.minDecibels = an.minDecibels; a.maxDecibels = an.maxDecibels;
+        return a;
+      };
+      const split = S.ctx.createChannelSplitter(2);
+      S.anL = tap(); S.anR = tap();
+      src.connect(split); split.connect(S.anL, 0); split.connect(S.anR, 1);
       S.analyser = an;
       S.freq = new Uint8Array(an.frequencyBinCount);
+      S.freqL = new Uint8Array(an.frequencyBinCount); S.freqR = new Uint8Array(an.frequencyBinCount);
       S.bandsN = 0;
       S.audioFailed = false;
       S.hookedVideo = v;
@@ -2114,17 +2125,18 @@ ${PROPS}
     } catch (e) { /* ignore */ }
   }
 
-  function ensureBands(n) {
-    if (S.bandsN === n && S.bands) return;
+  // nb log-spaced bands from 32 Hz to 16 kHz; n bars of state (n = 2 * nb for stereo).
+  function ensureBands(nb, n = nb) {
+    if (S.bandsN === nb && S.bands && S.levels.length === n) return;
     const sr = S.ctx.sampleRate, N = S.analyser.fftSize, fmin = 32, fmax = 16000;
     S.bands = [];
-    for (let i = 0; i < n; i++) {
-      const f0 = fmin * Math.pow(fmax / fmin, i / n), f1 = fmin * Math.pow(fmax / fmin, (i + 1) / n);
+    for (let i = 0; i < nb; i++) {
+      const f0 = fmin * Math.pow(fmax / fmin, i / nb), f1 = fmin * Math.pow(fmax / fmin, (i + 1) / nb);
       S.bands.push([(f0 * N) / sr, (f1 * N) / sr]);
     }
     S.levels = new Float32Array(n); S.peaks = new Float32Array(n);
     S.hold = new Float32Array(n); S.vel = new Float32Array(n);
-    S.bandsN = n;
+    S.bandsN = nb;
   }
   function sample(d, b0, b1) {
     if (b1 - b0 < 1) {
@@ -2273,25 +2285,36 @@ ${PROPS}
     const kick = Math.max(0, (S.bass - 0.55) / 0.45);
     E.artWrap.style.transform = `scale(${(1 + kick * kick * 0.04).toFixed(4)})`;
 
-    const n = prefs.mode === 'bars' ? clamp(Math.round(E.canvas.clientWidth / 16), 40, 128) : 52;
-    ensureBands(n);
+    // Stereo: the same bar width, half the bands per side. Left channel on the left, right on the
+    // right, bass meeting in the middle.
+    const stereo = prefs.mode === 'stereo' && !!S.anR;
+    const nw = prefs.mode === 'wave' ? 52 : clamp(Math.round(E.canvas.clientWidth / 16), 40, 128);
+    const nb = stereo ? nw >> 1 : nw, n = stereo ? nb * 2 : nw;
+    ensureBands(nb, n);
+    let dL = d, dR = d;
+    if (stereo) {
+      S.anL.getByteFrequencyData(S.freqL); S.anR.getByteFrequencyData(S.freqR);
+      dL = S.freqL; dR = S.freqR.some((x) => x) ? S.freqR : S.freqL; // a mono source leaves the right silent
+    }
     for (let i = 0; i < n; i++) {
-      let v = sample(d, S.bands[i][0], S.bands[i][1]) / 255;
-      v = Math.min(1, Math.pow(v, 1.45) * (0.88 + 0.3 * (i / n)));
+      const b = !stereo ? i : i < nb ? nb - 1 - i : i - nb, src = !stereo ? d : i < nb ? dL : dR;
+      let v = sample(src, S.bands[b][0], S.bands[b][1]) / 255;
+      v = Math.min(1, Math.pow(v, 1.45) * (0.88 + 0.3 * (b / nb)));
       const L = S.levels[i];
       S.levels[i] = v > L ? L + (v - L) * 0.6 : L - (L - v) * 0.22;
       if (S.levels[i] >= S.peaks[i]) { S.peaks[i] = S.levels[i]; S.hold[i] = 24; S.vel[i] = 0; }
       else if (S.hold[i] > 0) S.hold[i]--;
       else { S.vel[i] += 0.0009; S.peaks[i] = Math.max(0, S.peaks[i] - S.vel[i]); }
     }
-    if (prefs.mode === 'bars') drawBars(g, Wd, H, n); else drawWave(g, Wd, H, n);
+    if (prefs.mode === 'wave') drawWave(g, Wd, H, n); else drawBars(g, Wd, H, n, stereo);
   }
 
-  // Pill-shaped bars with round "dot" peaks.
-  function drawBars(g, Wd, H, n) {
+  // Pill-shaped bars with round "dot" peaks. Stereo mirrors the colors too: bass hue in the middle.
+  function drawBars(g, Wd, H, n, stereo) {
     const slot = Wd / n, bw = Math.max(2, slot * 0.6), maxH = H * 0.86, base = H - bw * 0.2;
     const grad = g.createLinearGradient(0, 0, Wd, 0);
-    for (let k = 0; k < 5; k++) grad.addColorStop(k / 4, rgb(S.pal[k], 1));
+    if (stereo) for (let k = 0; k < 5; k++) { grad.addColorStop(0.5 - k * 0.125, rgb(S.pal[k], 1)); grad.addColorStop(0.5 + k * 0.125, rgb(S.pal[k], 1)); }
+    else for (let k = 0; k < 5; k++) grad.addColorStop(k / 4, rgb(S.pal[k], 1));
     g.fillStyle = grad;
     g.beginPath();
     for (let i = 0; i < n; i++) {
